@@ -350,7 +350,7 @@ public class ExportSourceActionTest {
     }
 
     @Test
-    public void exportReportsDestinationThatIsADirectory() throws Exception {
+    public void exportReportsDestinationThatIsADirectory() {
         File destination = new File(tempDirForTest, "destination");
         assertTrue(destination.mkdirs());
         List<IStatus> failures = new ArrayList<>();
