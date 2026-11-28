@@ -20,6 +20,7 @@ import org.eclipse.jface.preference.PreferenceStore;
 import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
@@ -37,7 +38,7 @@ public class PreferenceFieldEditorTest {
                 PreferenceStore store = new PreferenceStore();
                 store.setDefault(PREFERENCE, "default");
                 store.setValue(PREFERENCE, "stored");
-                StringChoiceFieldEditor editor = new StringChoiceFieldEditor(PREFERENCE, "Choice", shell);
+                AccessibleStringChoiceFieldEditor editor = new AccessibleStringChoiceFieldEditor(PREFERENCE, "Choice", shell);
                 editor.setPreferenceStore(store);
                 editor.addItem("first", "default");
                 editor.addItem("second", "Visible label", "stored");
@@ -66,7 +67,7 @@ public class PreferenceFieldEditorTest {
             Shell shell = new Shell(Display.getDefault());
             try {
                 PreferenceStore store = new PreferenceStore();
-                StringChoiceFieldEditor editor = new StringChoiceFieldEditor(PREFERENCE, "Choice", shell);
+                AccessibleStringChoiceFieldEditor editor = new AccessibleStringChoiceFieldEditor(PREFERENCE, "Choice", shell);
                 editor.setPreferenceStore(store);
                 editor.addItem("first", "First");
                 editor.addItem("second", "Second");
@@ -108,7 +109,7 @@ public class PreferenceFieldEditorTest {
             try {
                 PreferenceStore store = new PreferenceStore();
                 store.setValue(PREFERENCE, "missing");
-                StringChoiceFieldEditor editor = new StringChoiceFieldEditor(PREFERENCE, "Choice", shell);
+                AccessibleStringChoiceFieldEditor editor = new AccessibleStringChoiceFieldEditor(PREFERENCE, "Choice", shell);
                 editor.setPreferenceStore(store);
                 editor.addItem("first", "First");
                 editor.addItem("second", "Visible", "actual");
@@ -161,6 +162,23 @@ public class PreferenceFieldEditorTest {
                 shell.dispose();
             }
         });
+    }
+
+    private static final class AccessibleStringChoiceFieldEditor extends StringChoiceFieldEditor {
+
+        private AccessibleStringChoiceFieldEditor(String name, String label, Composite parent) {
+            super(name, label, parent);
+        }
+
+        @Override
+        public String getSelectedKey() {
+            return super.getSelectedKey();
+        }
+
+        @Override
+        public void adjustForNumColumns(int columns) {
+            super.adjustForNumColumns(columns);
+        }
     }
 
     private static void select(StringChoiceFieldEditor editor, int index) {

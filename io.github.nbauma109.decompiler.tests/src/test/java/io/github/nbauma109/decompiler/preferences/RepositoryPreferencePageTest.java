@@ -61,7 +61,7 @@ public class RepositoryPreferencePageTest {
                 assertEquals("fixture-user", fields.get(1).getText());
                 assertEquals("fixture-value", fields.get(2).getText());
                 assertEquals('*', fields.get(2).getEchoChar());
-                Button bypass = controls(page.getControl(), Button.class).get(0);
+                Button bypass = checkboxes(page.getControl()).get(0);
                 assertTrue(bypass.getSelection());
 
                 fields.get(0).setText("https://other.example.invalid");
@@ -93,7 +93,7 @@ public class RepositoryPreferencePageTest {
                 page.setPreferenceStore(store);
                 page.init(null);
                 page.createControl(shell);
-                List<Button> buttons = controls(page.getControl(), Button.class);
+                List<Button> buttons = checkboxes(page.getControl());
                 assertEquals(REPOSITORY_KEYS.length, buttons.size());
                 for (int index = 0; index < buttons.size(); index++) {
                     Button button = buttons.get(index);
@@ -109,6 +109,16 @@ public class RepositoryPreferencePageTest {
                 shell.dispose();
             }
         });
+    }
+
+    private static List<Button> checkboxes(Control parent) {
+        List<Button> result = new ArrayList<>();
+        for (Button button : controls(parent, Button.class)) {
+            if ((button.getStyle() & SWT.CHECK) != 0) {
+                result.add(button);
+            }
+        }
+        return result;
     }
 
     private static void select(Button button, boolean selected) {

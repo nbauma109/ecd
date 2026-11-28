@@ -31,7 +31,6 @@ import java.util.zip.ZipOutputStream;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.Path;
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IPackageFragment;
@@ -297,9 +296,9 @@ public class SourceAttachUtilTest {
 
     @Test
     public void reattachmentCopiesSourceWhenTemporaryFileIsMissing() throws Exception {
-        CachedLibrary library = cachedLibrary();
-        library.root().attachSource(Path.fromOSString(library.source().getAbsolutePath()),
-                null, null);
+        CachedLibrary library = cachedLibrary(InitialAttachment.SOURCE);
+        assertEquals(library.source().getCanonicalFile(),
+                library.root().getSourceAttachmentPath().toFile().getCanonicalFile());
         Files.delete(library.temporary().toPath());
         String url = "https://example.invalid/" + library.checksum() + "-sources.jar";
 
@@ -312,9 +311,9 @@ public class SourceAttachUtilTest {
 
     @Test
     public void reattachmentRenamesCurrentTemporaryArchive() throws Exception {
-        CachedLibrary library = cachedLibrary();
-        library.root().attachSource(Path.fromOSString(library.temporary().getAbsolutePath()),
-                null, null);
+        CachedLibrary library = cachedLibrary(InitialAttachment.TEMPORARY);
+        assertEquals(library.temporary().getCanonicalFile(),
+                library.root().getSourceAttachmentPath().toFile().getCanonicalFile());
 
         assertTrue(SourceAttachUtil.reattchSource(library.root(), library.source(), library.temporary(), null));
         File replacement = library.root().getSourceAttachmentPath().toFile();
@@ -326,6 +325,10 @@ public class SourceAttachUtilTest {
     }
 
     private CachedLibrary cachedLibrary() throws IOException, CoreException {
+        return cachedLibrary(InitialAttachment.NONE);
+    }
+
+    private CachedLibrary cachedLibrary(InitialAttachment initialAttachment) throws IOException, CoreException {
         String id = UUID.randomUUID().toString();
         File target = SourceAttachTestSupport.ensureTargetDir();
         File binary = createZip(new File(target, "cached-binary-" + id + ".jar"), "fixture/Example.class", id);
@@ -334,9 +337,18 @@ public class SourceAttachUtilTest {
         File temporary = copyJarToTempFile(source, "cached-temporary-" + id + ".jar");
         filesToDelete.add(binary);
         filesToDelete.add(source);
+        File attached = switch (initialAttachment) {
+            case NONE -> null;
+            case SOURCE -> source;
+            case TEMPORARY -> temporary;
+        };
         JavaProjectSetup setup = SourceAttachTestSupport.createJavaProjectWithLibraries("cached-attachment-" + id,
-                projectsToDelete, new LibrarySpec(binary, null));
+                projectsToDelete, new LibrarySpec(binary, attached));
         return new CachedLibrary(setup.roots().get(0), source, temporary, HashUtils.sha1Hash(binary));
+    }
+
+    private enum InitialAttachment {
+        NONE, SOURCE, TEMPORARY
     }
 
     private record CachedLibrary(IPackageFragmentRoot root, File source, File temporary, String checksum) {
