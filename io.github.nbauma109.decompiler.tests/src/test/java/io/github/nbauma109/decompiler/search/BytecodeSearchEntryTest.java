@@ -12,6 +12,9 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 
+import static io.github.nbauma109.decompiler.search.SearchTestAccess.createEntry;
+import static io.github.nbauma109.decompiler.search.SearchTestAccess.read;
+
 import java.lang.reflect.Proxy;
 
 import org.eclipse.jdt.core.IJavaElement;
@@ -28,16 +31,15 @@ public class BytecodeSearchEntryTest {
 
     @Test
     public void normalizesMissingSymbolMetadataAndOccurrenceCount() {
-        BytecodeSearchEntry entry = new BytecodeSearchEntry(Kind.TYPE, true,
-                BytecodeSearchEntry.elementReference(null, null),
+        BytecodeSearchEntry entry = createEntry(Kind.TYPE, true, BytecodeSearchEntry.elementReference(null, null),
                 BytecodeSearchEntry.symbolReference(null, null, null, null), null, null, 0);
 
         assertEquals("", entry.getName());
         assertEquals("", entry.getQualifiedName());
-        assertEquals(Access.NONE, entry.getAccess());
-        assertEquals(TypeCategory.UNKNOWN, entry.getTypeCategory());
-        assertEquals(1, entry.getOccurrenceCount());
-        assertNull(entry.getElement());
+        assertEquals(Access.NONE, read(Access.class, entry, "getAccess"));
+        assertEquals(TypeCategory.UNKNOWN, read(TypeCategory.class, entry, "getTypeCategory"));
+        assertEquals(1, read(Integer.class, entry, "getOccurrenceCount").intValue());
+        assertNull(read(IJavaElement.class, entry, "getElement"));
         assertNull(entry.getElementHandle());
     }
 
@@ -50,12 +52,11 @@ public class BytecodeSearchEntryTest {
         assertEquals(repeated, first);
         assertEquals(first.hashCode(), repeated.hashCode());
         assertNotEquals(first, null);
-        assertNotEquals(first, new BytecodeSearchEntry(Kind.FIELD, true,
-                BytecodeSearchEntry.elementReference(null, null),
-                BytecodeSearchEntry.symbolReference("call", null, null, null)));
+        assertNotEquals(first, createEntry(Kind.FIELD, true, BytecodeSearchEntry.elementReference(null, null),
+                BytecodeSearchEntry.symbolReference("call", null, null, null), Access.NONE, TypeCategory.UNKNOWN, 1));
         assertNotEquals(first, entry("other", true, null, 1));
         assertNotEquals(first, entry("call", false, null, 1));
-        assertEquals(8, repeated.getOccurrenceCount());
+        assertEquals(8, read(Integer.class, repeated, "getOccurrenceCount").intValue());
     }
 
     @Test
@@ -67,9 +68,9 @@ public class BytecodeSearchEntryTest {
         BytecodeSearchEntry ordinaryEntry = new BytecodeSearchEntry(Kind.TYPE, true, ordinary,
                 "Type", null, null, null);
 
-        assertSame(anonymous, anonymousEntry.getAnonymousElementFallback());
+        assertSame(anonymous, read(IJavaElement.class, anonymousEntry, "getAnonymousElementFallback"));
         assertEquals("=project[~anonymous", anonymousEntry.getElementHandle());
-        assertNull(ordinaryEntry.getAnonymousElementFallback());
+        assertNull(read(IJavaElement.class, ordinaryEntry, "getAnonymousElementFallback"));
         assertEquals("=project", ordinaryEntry.getElementHandle());
         assertEquals("Type", ordinaryEntry.getQualifiedName());
     }
@@ -81,8 +82,8 @@ public class BytecodeSearchEntryTest {
         BytecodeSearchElement searchElement = new BytecodeSearchElement(entry);
         BytecodeSearchElement equal = new BytecodeSearchElement(entry("other", true, fallback, 1));
 
-        assertSame(entry, searchElement.getEntry());
-        assertSame(fallback, searchElement.getJavaElement());
+        assertSame(entry, read(BytecodeSearchEntry.class, searchElement, "getEntry"));
+        assertSame(fallback, read(IJavaElement.class, searchElement, "getJavaElement"));
         assertSame(fallback, searchElement.getAdapter(IJavaElement.class));
         assertNull(searchElement.getAdapter(String.class));
         assertEquals("fixture", searchElement.toString());
@@ -90,9 +91,9 @@ public class BytecodeSearchEntryTest {
         assertEquals(equal, searchElement);
         assertEquals(searchElement.hashCode(), equal.hashCode());
         assertNotEquals(searchElement, null);
-        BytecodeSearchEntry differentEntry = new BytecodeSearchEntry(Kind.METHOD, false,
-                BytecodeSearchEntry.elementReference("different", null),
-                BytecodeSearchEntry.symbolReference("call", null, null, null));
+        BytecodeSearchEntry differentEntry = createEntry(Kind.METHOD, false, BytecodeSearchEntry.elementReference("different", null),
+                BytecodeSearchEntry.symbolReference("call", null, null, null),
+                Access.NONE, TypeCategory.UNKNOWN, 1);
         assertNotEquals(searchElement, new BytecodeSearchElement(differentEntry));
     }
 
@@ -138,8 +139,7 @@ public class BytecodeSearchEntryTest {
     }
 
     private static BytecodeSearchEntry entry(String name, boolean declaration, IJavaElement fallback, int count) {
-        return new BytecodeSearchEntry(Kind.METHOD, declaration,
-                BytecodeSearchEntry.elementReference(null, fallback),
+        return createEntry(Kind.METHOD, declaration, BytecodeSearchEntry.elementReference(null, fallback),
                 BytecodeSearchEntry.symbolReference(name, null, null, null),
                 Access.NONE, TypeCategory.UNKNOWN, count);
     }
