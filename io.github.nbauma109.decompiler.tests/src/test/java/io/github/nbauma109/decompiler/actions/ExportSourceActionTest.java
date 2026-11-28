@@ -332,6 +332,86 @@ public class ExportSourceActionTest {
         assertFalse("Our export should delete the export working directory", exportDir.exists());
     }
 
+    @Test
+    public void exportReportsBlockedWorkingDirectory() throws Exception {
+        FileUtils.deleteDirectory(tempDirForTest);
+        Files.writeString(tempDirForTest.toPath(), "not a directory");
+        File zip = createTempZipFile();
+        List<IStatus> failures = new ArrayList<>();
+        ExportSourceAction action = new ExportSourceAction(List.of());
+
+        action.exportPackageSources(new NullProgressMonitor(), "", true, true, zip.getAbsolutePath(),
+                new IJavaElement[0], failures);
+
+        assertFalse(zip.exists());
+        assertEquals(1, failures.size());
+        assertEquals(IStatus.ERROR, failures.get(0).getSeverity());
+        assertTrue(failures.get(0).getException() instanceof IOException);
+    }
+
+    @Test
+    public void exportReportsDestinationThatIsADirectory() throws Exception {
+        File destination = new File(tempDirForTest, "destination");
+        assertTrue(destination.mkdirs());
+        List<IStatus> failures = new ArrayList<>();
+        ExportSourceAction action = new ExportSourceAction(List.of());
+        IClassFile inner = jarRoot.getPackageFragment("test").getClassFile("Test$Inner1.class");
+        assertTrue(inner.exists());
+
+        action.exportPackageSources(new NullProgressMonitor(), "", true, true, destination.getAbsolutePath(),
+                new IJavaElement[] { inner }, failures);
+
+        assertEquals(1, failures.size());
+        assertEquals(IStatus.ERROR, failures.get(0).getSeverity());
+        assertTrue(failures.get(0).getException() instanceof IOException);
+        assertTrue(destination.isDirectory());
+    }
+
+    @Test
+    public void exportingOnlyInnerClassProducesEmptyArchiveWithoutDecompilation() throws Exception {
+        File zip = createTempZipFile();
+        List<IStatus> failures = new ArrayList<>();
+        IClassFile inner = jarRoot.getPackageFragment("test").getClassFile("Test$Inner1.class");
+        assertTrue(inner.exists());
+        ExportSourceAction action = new ExportSourceAction(List.of(inner));
+
+        action.exportPackageSources(new NullProgressMonitor(), "", true, true, zip.getAbsolutePath(),
+                new IJavaElement[] { inner }, failures);
+
+        assertTrue(failures.isEmpty());
+        assertTrue(listZipEntries(zip).isEmpty());
+        assertFalse(new File(tempDirForTest, "export").exists());
+    }
+
+    @Test
+    public void exportCancellationAfterCollectionDoesNotCreateArchive() throws Exception {
+        File zip = createTempZipFile();
+        List<IStatus> failures = new ArrayList<>();
+        NullProgressMonitor monitor = new NullProgressMonitor() {
+            @Override
+            public void worked(int work) {
+                super.worked(work);
+                setCanceled(true);
+            }
+        };
+        ExportSourceAction action = new ExportSourceAction(List.of());
+
+        action.exportPackageSources(monitor, "", true, true, zip.getAbsolutePath(),
+                new IJavaElement[] { anyTopLevelClassFile() }, failures);
+
+        assertTrue(monitor.isCanceled());
+        assertFalse(zip.exists());
+        assertTrue(failures.isEmpty());
+    }
+
+    @Test
+    public void absentOrUnrelatedSelectionReturnsWithoutOpeningDialog() {
+        new ExportSourceAction(null).run();
+        new ExportSourceAction(List.of()).run();
+        new ExportSourceAction(List.of("unrelated")).run();
+        assertTrue(new ExportSourceAction(List.of()).isEnabled());
+    }
+
     private File createTempZipFile() throws IOException {
         File zip = Files.createTempFile("export-source-action-", ".zip").toFile();
         if (zip.exists()) {
