@@ -245,6 +245,49 @@ public class FileUtilTest {
         assertTrue(regular.isFile());
     }
 
+    @Test
+    public void copyCreatesNestedDestinationAndOverwritesExistingContent() throws IOException {
+        File source = resolve("copy-source.bin");
+        File target = resolve("nested/target/copy.bin");
+        byte[] original = { 1, 3, 5, 7 };
+        byte[] replacement = { 2, 4, 6 };
+        Files.write(source.toPath(), original);
+
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+        assertArrayEquals(original, Files.readAllBytes(target.toPath()));
+        Files.write(source.toPath(), replacement);
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+        assertArrayEquals(replacement, Files.readAllBytes(target.toPath()));
+    }
+
+    @Test
+    public void missingCopySourceLeavesExistingDestinationUnchanged() throws IOException {
+        File source = resolve("missing-source.bin");
+        File target = resolve("existing-target.bin");
+        byte[] content = { 9, 8, 7 };
+        Files.write(target.toPath(), content);
+
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+
+        assertArrayEquals(content, Files.readAllBytes(target.toPath()));
+        assertFalse(source.exists());
+        assertNull(FileUtil.getContent(null));
+    }
+
+    @Test
+    public void invalidWriteDestinationDoesNotReplaceDirectory() throws IOException {
+        File target = resolve("directory");
+        assertTrue(target.mkdirs());
+        File child = new File(target, "preserved.txt");
+        Files.writeString(child.toPath(), "preserved");
+
+        FileUtil.writeToFile(target, "new content");
+        FileUtil.writeToFile(target, "new content", StandardCharsets.UTF_8.name());
+
+        assertTrue(target.isDirectory());
+        assertEquals("preserved", Files.readString(child.toPath()));
+    }
+
     private static final class RecordingMonitor extends NullProgressMonitor {
         private int progress;
         private String lastSubTask;

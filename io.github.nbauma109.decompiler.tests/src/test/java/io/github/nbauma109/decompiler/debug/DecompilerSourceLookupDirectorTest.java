@@ -18,7 +18,11 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 
+import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchManager;
+import org.eclipse.debug.core.Launch;
+import org.eclipse.debug.core.model.ISourceLocator;
 import org.eclipse.debug.core.model.IStackFrame;
 import org.eclipse.debug.core.sourcelookup.ISourceContainer;
 import org.eclipse.debug.core.sourcelookup.ISourceContainerType;
@@ -46,6 +50,44 @@ public class DecompilerSourceLookupDirectorTest {
 
     @Rule
     public TemporaryFolder directory = new TemporaryFolder();
+
+    @Test
+    public void launchBridgeWrapsNewSourceLookupDirectorOnlyOnce() {
+        DecompilerSourceLookupBridge.install();
+        ILaunchManager manager = DebugPlugin.getDefault().getLaunchManager();
+        RecordingDirector delegate = new RecordingDirector();
+        Object source = new Object();
+        delegate.source = source;
+        Launch launch = new Launch(null, ILaunchManager.DEBUG_MODE, delegate);
+        try {
+            manager.addLaunch(launch);
+            ISourceLocator locator = launch.getSourceLocator();
+            assertTrue(locator instanceof DecompilerSourceLookupDirector);
+            assertSame(source, ((DecompilerSourceLookupDirector) locator).getSourceElement(new Object()));
+            DecompilerSourceLookupBridge.install();
+            assertSame(locator, launch.getSourceLocator());
+        } finally {
+            manager.removeLaunch(launch);
+        }
+    }
+
+    @Test
+    public void launchBridgePreservesMissingAndAlreadyWrappedLocators() {
+        DecompilerSourceLookupBridge.install();
+        ILaunchManager manager = DebugPlugin.getDefault().getLaunchManager();
+        DecompilerSourceLookupDirector wrapped = new DecompilerSourceLookupDirector(new RecordingDirector());
+        Launch withoutLocator = new Launch(null, ILaunchManager.DEBUG_MODE, null);
+        Launch withLocator = new Launch(null, ILaunchManager.DEBUG_MODE, wrapped);
+        try {
+            manager.addLaunch(withoutLocator);
+            manager.addLaunch(withLocator);
+            assertNull(withoutLocator.getSourceLocator());
+            assertSame(wrapped, withLocator.getSourceLocator());
+        } finally {
+            manager.removeLaunch(withLocator);
+            manager.removeLaunch(withoutLocator);
+        }
+    }
 
     @Test
     public void preservesRealSourceFromEachDelegateLookup() throws Exception {
