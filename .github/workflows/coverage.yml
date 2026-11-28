@@ -33,6 +33,37 @@ jobs:
           .\install_certs.bat
           .\build.bat
 
+      - name: Summarize production line coverage
+        shell: pwsh
+        run: |
+          [xml]$report = Get-Content ./target/site/jacoco-aggregate/jacoco.xml -Raw
+          $files = foreach ($group in $report.report.group) {
+            foreach ($package in $group.package) {
+              foreach ($source in $package.sourcefile) {
+                $line = $source.counter | Where-Object { $_.type -eq 'LINE' }
+                if ($null -ne $line) {
+                  $missed = [int]$line.missed
+                  $covered = [int]$line.covered
+                  [pscustomobject]@{
+                    Module = $group.name
+                    File = "$($package.name)/$($source.name)"
+                    Missed = $missed
+                    Covered = $covered
+                    Percent = [math]::Round(100 * $covered / [math]::Max(1, $covered + $missed), 2)
+                  }
+                }
+              }
+            }
+          }
+          if ($files) {
+            $totalCovered = ($files | Measure-Object Covered -Sum).Sum
+            $totalMissed = ($files | Measure-Object Missed -Sum).Sum
+            $percent = [math]::Round(100 * $totalCovered / [math]::Max(1, $totalCovered + $totalMissed), 2)
+            Write-Host "Aggregate JaCoCo line coverage: $percent% ($totalCovered covered, $totalMissed missed)"
+            $files | Sort-Object Missed -Descending | Select-Object -First 50 |
+              Format-Table Module, File, Missed, Covered, Percent -AutoSize | Out-String -Width 240 | Write-Host
+          }
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
