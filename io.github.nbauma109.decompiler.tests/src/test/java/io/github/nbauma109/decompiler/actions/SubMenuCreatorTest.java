@@ -53,6 +53,7 @@ public class SubMenuCreatorTest {
             SubMenuCreator creator = new SubMenuCreator();
             try {
                 Menu menu = creator.getMenu(shell);
+                menu.notifyListeners(SWT.Show, new Event());
                 assertTrue(menu.getItemCount() >= DecompilerType.getDecompilerTypes().size() + 3);
                 assertSame(menu, creator.getMenu(shell));
                 creator.dispose();
