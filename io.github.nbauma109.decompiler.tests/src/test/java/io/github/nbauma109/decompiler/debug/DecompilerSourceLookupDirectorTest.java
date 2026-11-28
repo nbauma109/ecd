@@ -11,6 +11,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -22,8 +23,17 @@ import org.eclipse.debug.core.sourcelookup.ISourceLookupDirector;
 import org.eclipse.debug.core.sourcelookup.ISourceLookupParticipant;
 import org.eclipse.debug.core.sourcelookup.ISourcePathComputer;
 import org.eclipse.debug.ui.ISourcePresentation;
+import org.eclipse.jdt.core.IClassFile;
+import org.eclipse.jdt.core.IPackageFragment;
+import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
+import org.eclipse.ui.part.FileEditorInput;
 import org.junit.Test;
+
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 
 @SuppressWarnings("restriction")
 public class DecompilerSourceLookupDirectorTest {
@@ -102,11 +112,53 @@ public class DecompilerSourceLookupDirectorTest {
         assertTrue(delegate.disposed);
     }
 
+    @Test
+    public void choosesTopLevelDecompilerInputForBinaryWithoutAttachedSource() throws Exception {
+        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithBundleJar(
+                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar",
+                "debug-lookup-editor-input-project");
+        try {
+            IPackageFragment fragment = setup.jarRoot().getPackageFragment("fixture");
+            IClassFile outer = fragment.getClassFile("Outer.class");
+            IClassFile inner = fragment.getClassFile("Outer$Inner.class");
+            assertTrue(inner.exists());
+            RecordingDirector delegate = new RecordingDirector();
+            DecompilerSourceLookupDirector director = new DecompilerSourceLookupDirector(delegate);
+            Display.getDefault().syncExec(() -> {
+                assertEquals(JavaDecompilerPlugin.EDITOR_ID, director.getEditorId(null, inner));
+                IEditorInput input = director.getEditorInput(inner);
+                assertNotNull(input);
+                assertTrue(input instanceof IClassFileEditorInput);
+                assertEquals(outer, ((IClassFileEditorInput) input).getClassFile());
+            });
+        } finally {
+            setup.project().delete(true, true, null);
+        }
+    }
+
+    @Test
+    public void preservesDelegateEditorInputForSourceFile() throws Exception {
+        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithBundleJar(
+                "io.github.nbauma109.decompiler.tests", "src/test/resources/test.jar",
+                "debug-lookup-delegate-input-project");
+        try {
+            RecordingDirector delegate = new RecordingDirector();
+            delegate.editorInput = new FileEditorInput(setup.project().getFile("Example.java"));
+            DecompilerSourceLookupDirector director = new DecompilerSourceLookupDirector(delegate);
+            Object source = new Object();
+            assertSame(delegate.editorInput, director.getEditorInput(source));
+            assertSame(source, delegate.editorSource);
+        } finally {
+            setup.project().delete(true, true, null);
+        }
+    }
+
     private static final class RecordingDirector implements ISourceLookupDirector, ISourcePresentation {
 
         private Object source;
         private Object[] sources;
         private Object editorSource;
+        private IEditorInput editorInput;
         private Object clearedElement;
         private boolean findDuplicates;
         private boolean participantsInitialized;
@@ -134,7 +186,8 @@ public class DecompilerSourceLookupDirectorTest {
 
         @Override
         public IEditorInput getEditorInput(Object element) {
-            return null;
+            editorSource = element;
+            return editorInput;
         }
 
         @Override

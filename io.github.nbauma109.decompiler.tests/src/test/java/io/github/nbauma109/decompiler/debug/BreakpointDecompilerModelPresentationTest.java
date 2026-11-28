@@ -17,10 +17,18 @@ import org.eclipse.debug.core.model.IValue;
 import org.eclipse.debug.ui.IDebugModelPresentation;
 import org.eclipse.debug.ui.IDebugModelPresentationExtension;
 import org.eclipse.debug.ui.IValueDetailListener;
+import org.eclipse.jdt.core.IClassFile;
+import org.eclipse.jdt.core.IPackageFragment;
+import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
+import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.junit.Test;
+
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 
 @SuppressWarnings("restriction")
 public class BreakpointDecompilerModelPresentationTest {
@@ -56,8 +64,33 @@ public class BreakpointDecompilerModelPresentationTest {
         assertFalse(presentation.requiresUIThread(ordinary));
     }
 
+    @Test
+    public void normalizesNestedBinaryInputToTopLevelDecompilerEditor() throws Exception {
+        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithBundleJar(
+                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar",
+                "breakpoint-binary-editor-project");
+        try {
+            IPackageFragment fragment = setup.jarRoot().getPackageFragment("fixture");
+            IClassFile inner = fragment.getClassFile("Outer$Inner.class");
+            IClassFile outer = fragment.getClassFile("Outer.class");
+            assertTrue(inner.exists());
+            Display.getDefault().syncExec(() -> {
+                RecordingPresentation delegate = new RecordingPresentation();
+                delegate.input = EditorUtility.getEditorInput(inner);
+                BreakpointDecompilerModelPresentation presentation = new BreakpointDecompilerModelPresentation(delegate);
+                assertEquals(JavaDecompilerPlugin.EDITOR_ID, presentation.getEditorId(delegate.input, inner));
+                IEditorInput result = presentation.getEditorInput(inner);
+                assertTrue(result instanceof IClassFileEditorInput);
+                assertEquals(outer, ((IClassFileEditorInput) result).getClassFile());
+            });
+        } finally {
+            setup.project().delete(true, true, null);
+        }
+    }
+
     private static class RecordingPresentation extends LabelProvider implements IDebugModelPresentation {
 
+        private IEditorInput input;
         private String attribute;
         private Object attributeValue;
         private boolean detailRequested;
@@ -75,7 +108,7 @@ public class BreakpointDecompilerModelPresentationTest {
 
         @Override
         public IEditorInput getEditorInput(Object element) {
-            return null;
+            return input;
         }
 
         @Override
