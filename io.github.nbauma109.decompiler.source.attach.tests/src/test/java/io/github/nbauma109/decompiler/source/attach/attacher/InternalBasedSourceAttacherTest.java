@@ -104,8 +104,8 @@ public class InternalBasedSourceAttacherTest {
                     JavaCore.getClasspathVariable(sourceVariable).toFile().getCanonicalFile());
         } finally {
             setup.javaProject().setRawClasspath(new IClasspathEntry[0], null);
-            JavaCore.setClasspathVariable(binaryVariable, previousBinary, null);
-            JavaCore.setClasspathVariable(sourceVariable, previousSource, null);
+            JavaCore.setClasspathVariables(new String[] { binaryVariable, sourceVariable },
+                    new IPath[] { previousBinary, previousSource }, null);
         }
     }
 
