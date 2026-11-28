@@ -47,8 +47,12 @@ import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.ITextSelection;
+import org.eclipse.jface.text.Position;
+import org.eclipse.jface.text.source.Annotation;
+import org.eclipse.jface.text.source.IAnnotationModel;
 import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.search.ui.text.Match;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
@@ -66,6 +70,10 @@ import org.junit.Test;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.SetupRunnable;
+import io.github.nbauma109.decompiler.search.ApplicationLibrarySearchMatchPresentation;
+import io.github.nbauma109.decompiler.search.BytecodeSearchEntry;
+import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Kind;
+import io.github.nbauma109.decompiler.search.BytecodeSearchMatch;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 import io.github.nbauma109.decompiler.util.ClassUtil;
@@ -131,6 +139,58 @@ public class JavaDecompilerClassFileEditorTest {
         if (tempDir != null && tempDir.exists()) {
             FileUtils.deleteQuietly(tempDir);
         }
+    }
+
+    @Test
+    public void bytecodeSearchMatchHighlightsNestedMethodInOpenTopLevelEditor() throws CoreException {
+        IPackageFragment fragment = jarRoot.getPackageFragment(TEST_PACKAGE);
+        IClassFile inner = fragment.getClassFile(TEST_INNER_CLASS);
+        IMethod method = getType(inner).getMethod("method1", new String[0]);
+        assertTrue(method.exists());
+
+        openedEditor = openDefault(fragment.getClassFile(TEST_TOP_LEVEL_CLASS));
+        ITextEditor textEditor = adaptToTextEditor(openedEditor);
+        assertNotNull(textEditor);
+        IDocument document = textEditor.getDocumentProvider().getDocument(textEditor.getEditorInput());
+        assertTrue(waitForNonEmptyDocument(document).contains(method.getElementName()));
+
+        BytecodeSearchEntry entry = new BytecodeSearchEntry(Kind.METHOD, true, method,
+                method.getElementName(), null, null, null);
+        BytecodeSearchMatch match = new BytecodeSearchMatch(entry);
+        runInUiThread(() -> {
+            new ApplicationLibrarySearchMatchPresentation().showMatch(match, 0, 0, true);
+            assertEquals(method.getElementName().length(), match.getLength());
+            assertEquals(method.getElementName(),
+                    document.get().substring(match.getOffset(), match.getOffset() + match.getLength()));
+            assertTrue(hasSearchAnnotation(textEditor, match));
+        });
+    }
+
+    @Test
+    public void nonJavaSearchMatchDoesNotChangeOpenEditor() throws CoreException {
+        openedEditor = openDefault(jarRoot.getPackageFragment(TEST_PACKAGE).getClassFile(TEST_TOP_LEVEL_CLASS));
+        runInUiThread(() -> {
+            IWorkbenchPage page = openedEditor.getSite().getPage();
+            IEditorPart active = page.getActiveEditor();
+            new ApplicationLibrarySearchMatchPresentation().showMatch(new Match("unrelated", 0, 1), 0, 1, true);
+            assertSame(active, page.getActiveEditor());
+        });
+    }
+
+    private static boolean hasSearchAnnotation(ITextEditor editor, Match match) {
+        IAnnotationModel model = Optional.ofNullable(editor.getAdapter(IAnnotationModel.class))
+                .orElseGet(() -> editor.getDocumentProvider().getAnnotationModel(editor.getEditorInput()));
+        assertNotNull(model);
+        var annotations = model.getAnnotationIterator();
+        while (annotations.hasNext()) {
+            Annotation annotation = annotations.next();
+            Position position = model.getPosition(annotation);
+            if ("org.eclipse.search.results".equals(annotation.getType()) && position != null
+                    && position.getOffset() == match.getOffset() && position.getLength() == match.getLength()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test
