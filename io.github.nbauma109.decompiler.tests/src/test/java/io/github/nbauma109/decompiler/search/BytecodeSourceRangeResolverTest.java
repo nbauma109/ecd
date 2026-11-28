@@ -995,6 +995,116 @@ public class BytecodeSourceRangeResolverTest {
     }
 
     @Test
+    public void unresolvedReceiverUsesLiteralTypesToDisambiguateOverloads() {
+        String source = """
+                package fixture;
+                class Owner {
+                    void takes(int count, java.lang.String... names) {
+                        missing.Remote receiver = null;
+                        receiver.send("text");
+                        receiver.send(true);
+                        receiver.send(3L);
+                        receiver.send(2.5F);
+                        receiver.send(4.0D);
+                    }
+                }
+                """;
+        assertFallbackMatch(source, "(Ljava/lang/String;)V", "send(\"text\")");
+        assertFallbackMatch(source, "(Z)V", "send(true)");
+        assertFallbackMatch(source, "(J)V", "send(3L)");
+        assertFallbackMatch(source, "(F)V", "send(2.5F)");
+        assertFallbackMatch(source, "(D)V", "send(4.0D)");
+    }
+
+    @Test
+    public void unresolvedReceiverRecognizesFloatingAndHexadecimalLiterals() {
+        String source = """
+                package fixture;
+                class Owner {
+                    void takes(int count, java.lang.String... names) {
+                        missing.Remote receiver = null;
+                        receiver.send(1.25);
+                        receiver.send(0xCAFE);
+                        receiver.send(2e3);
+                        receiver.send(0x1p2);
+                    }
+                }
+                """;
+        assertFallbackMatch(source, "(I)V", "send(0xCAFE)");
+        BytecodeSearchEntry entry = reference(Kind.METHOD, takesMethod, "send", "send", "missing.Remote", "(D)V");
+        BytecodeSearchMatch first = new BytecodeSearchMatch(entry);
+        BytecodeSearchMatch third = new BytecodeSearchMatch(entry, 2);
+        BytecodeSearchMatch fourth = new BytecodeSearchMatch(entry, 3);
+        Map<BytecodeSearchMatch, BytecodeSourceRangeResolver.SourceRange> ranges =
+                new BytecodeSourceRangeResolver().rangesFor(List.of(first, third, fourth), source);
+        assertEquals("send(1.25)", rangeText(ranges.get(first), source));
+        assertEquals("send(2e3)", rangeText(ranges.get(third), source));
+        assertEquals("send(0x1p2)", rangeText(ranges.get(fourth), source));
+    }
+
+    @Test
+    public void unresolvedReceiverUsesLocalVariableWideningAndUnboxing() {
+        String source = """
+                package fixture;
+                class Owner {
+                    void takes(int count, java.lang.String... names) {
+                        missing.Remote receiver = null;
+                        String text = "";
+                        Integer boxed = 1;
+                        byte small = 2;
+                        short medium = 3;
+                        char letter = 'a';
+                        long wide = 4;
+                        float decimal = 5;
+                        boolean flag = true;
+                        receiver.send(text);
+                        receiver.send(boxed);
+                        receiver.send(small);
+                        receiver.send(medium);
+                        receiver.send(letter);
+                        receiver.send(wide);
+                        receiver.send(decimal);
+                        receiver.send(flag);
+                    }
+                }
+                """;
+        assertFallbackMatch(source, "(J)V", "send(boxed)");
+        assertFallbackMatch(source, "(B)V", "send(small)");
+        assertFallbackMatch(source, "(F)V", "send(boxed)");
+        assertFallbackMatch(source, "(Z)V", "send(flag)");
+    }
+
+    @Test
+    public void unresolvedReceiverBoxesCompatiblePrimitiveArguments() {
+        String source = """
+                package fixture;
+                class Owner {
+                    void takes(int count, java.lang.String... names) {
+                        missing.Remote receiver = null;
+                        boolean flag = true;
+                        char letter = 'a';
+                        int number = 1;
+                        receiver.send(flag);
+                        receiver.send(letter);
+                        receiver.send(number);
+                    }
+                }
+                """;
+        assertFallbackMatch(source, "(Ljava/lang/Number;)V", "send(number)");
+        assertFallbackMatch(source, "(Ljava/lang/Integer;)V", "send(number)");
+        assertFallbackMatch(source, "(Ljava/lang/Boolean;)V", "send(flag)");
+        assertFallbackMatch(source, "(Ljava/lang/Character;)V", "send(letter)");
+    }
+
+    private void assertFallbackMatch(String source, String descriptor, String expected) {
+        BytecodeSearchEntry entry = reference(Kind.METHOD, takesMethod, "send", "send", "missing.Remote", descriptor);
+        BytecodeSearchMatch match = new BytecodeSearchMatch(entry);
+        BytecodeSourceRangeResolver.SourceRange range = new BytecodeSourceRangeResolver()
+                .rangesFor(List.of(match), source).get(match);
+        assertEquals(expected, rangeText(range, source));
+    }
+
+    @Test
     public void explicitThisMethodInvocationResolvesLikeImplicitReceiver() {
         String src = """
                 package fixture;
