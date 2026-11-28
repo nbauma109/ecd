@@ -10,6 +10,7 @@ package io.github.nbauma109.decompiler.search;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -197,7 +198,7 @@ public class SqliteEntryStoreTest {
             assertFalse(alias.needsIndexing());
             assertTrue(replacement.needsIndexing());
             assertEquals(first.jarId(), alias.jarId());
-            assertTrue(first.jarId() != replacement.jarId());
+            assertNotEquals(first.jarId(), replacement.jarId());
 
             Object lock = new Object();
             assertEquals(-1, SqliteEntryStore.findJar(connection, lock,
@@ -209,7 +210,7 @@ public class SqliteEntryStoreTest {
             assertEquals(first.jarId(), SqliteEntryStore.findJar(connection, lock,
                     new SqliteEntryStore.JarKey("=alias", "/alias.jar", 2, 100, 25, 42, "hash-one")));
 
-            Map<String, Integer> live = Map.of("=first" + '\\0' + "/first.jar", replacement.jarId());
+            Map<String, Integer> live = Map.of("=first" + '\0' + "/first.jar", replacement.jarId());
             assertTrue(SqliteEntryStore.pruneOrphanJarRows(connection, live));
             assertFalse(SqliteEntryStore.pruneOrphanJarRows(connection, live));
             assertEquals(-1, SqliteEntryStore.findJar(connection, lock,
