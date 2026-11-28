@@ -33,7 +33,6 @@ import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jface.action.ActionContributionItem;
 import org.eclipse.jface.action.IContributionItem;
-import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.ui.ISelectionListener;
@@ -115,7 +114,7 @@ public class AttachSourceContributionFactoryTest {
 
     @Test
     public void unrelatedAndNonStructuredSelectionsHaveNoContribution() {
-        for (ISelection value : List.of(StructuredSelection.EMPTY, new TextSelection(0, 1),
+        for (ISelection value : List.<ISelection>of(StructuredSelection.EMPTY, () -> false,
                 new StructuredSelection("unrelated"))) {
             assertTrue(contributions(value).items.isEmpty());
         }
@@ -129,7 +128,7 @@ public class AttachSourceContributionFactoryTest {
     @Test
     public void handlerSkipsNonBinaryElementsAndAlreadyAttachedSources() throws Exception {
         JavaSourceAttacherHandler handler = new JavaSourceAttacherHandler();
-        assertNull(handler.execute(event(new TextSelection(0, 1))));
+        assertNull(handler.execute(event(() -> false)));
         assertNull(handler.execute(event(new StructuredSelection(attached))));
         assertNull(handler.execute(event(new StructuredSelection(SourceAttachTestSupport.findAnyClassFileInRoot(binary)))));
         assertTrue(new AttachSourceHandler().syncAttachSource(attached));
