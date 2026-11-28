@@ -14,8 +14,8 @@ M3_VERSION="$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/apa
 MVN_DIR="/home/jitpack/tools/apache-maven-${M3_VERSION}"
 if [[ ! -x "$MVN_DIR/bin/mvn" ]]; then
   mkdir -p "$MVN_DIR"
-  curl -sL "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${M3_VERSION}/apache-maven-${M3_VERSION}-bin.tar.gz" | tar xz --strip-components=1 -C "$MVN_DIR"
+  curl -fsSL "https://maven-central.storage-download.googleapis.com/maven2/org/apache/maven/apache-maven/${M3_VERSION}/apache-maven-${M3_VERSION}-bin.tar.gz" | tar xz --strip-components=1 -C "$MVN_DIR"
 fi
 export PATH="$MVN_DIR/bin:$PATH"
 
-mvn -V -B -ntp -Dmaven.resolver.validation=MILD de.qaware.maven:go-offline-maven-plugin:resolve-dependencies --no-transfer-progress
+mvn -s .github/maven-settings.xml -V -B -ntp -Dmaven.resolver.validation=MILD de.qaware.maven:go-offline-maven-plugin:resolve-dependencies --no-transfer-progress
