@@ -36,32 +36,51 @@ jobs:
       - name: Summarize production line coverage
         shell: pwsh
         run: |
-          [xml]$report = Get-Content ./target/site/jacoco-aggregate/jacoco.xml -Raw
-          $files = foreach ($group in $report.report.group) {
-            foreach ($package in $group.package) {
-              foreach ($source in $package.sourcefile) {
-                $line = $source.counter | Where-Object { $_.type -eq 'LINE' }
-                if ($null -ne $line) {
-                  $missed = [int]$line.missed
-                  $covered = [int]$line.covered
-                  [pscustomobject]@{
-                    Module = $group.name
-                    File = "$($package.name)/$($source.name)"
-                    Missed = $missed
-                    Covered = $covered
-                    Percent = [math]::Round(100 * $covered / [math]::Max(1, $covered + $missed), 2)
+          $modules = @('io.github.nbauma109.decompiler', 'io.github.nbauma109.decompiler.source.attach')
+          $coverage = @{}
+          foreach ($reportFile in Get-ChildItem -Path . -Recurse -Filter jacoco.xml -File) {
+            [xml]$report = Get-Content -LiteralPath $reportFile.FullName -Raw
+            foreach ($source in $report.SelectNodes('//sourcefile')) {
+              $relative = "$($source.ParentNode.GetAttribute('name'))/$($source.GetAttribute('name'))"
+              foreach ($module in $modules) {
+                $file = "$module/src/$relative"
+                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                  continue
+                }
+                if (-not $coverage.ContainsKey($file)) {
+                  $coverage[$file] = @{}
+                }
+                $lines = $coverage[$file]
+                foreach ($line in $source.SelectNodes('line')) {
+                  $number = [int]$line.GetAttribute('nr')
+                  $covered = [int]$line.GetAttribute('ci') -gt 0
+                  if (-not $lines.ContainsKey($number) -or $covered) {
+                    $lines[$number] = $covered
                   }
                 }
               }
+            }
+          }
+          $files = foreach ($file in $coverage.Keys) {
+            $lines = $coverage[$file]
+            $covered = @($lines.Values | Where-Object { $_ }).Count
+            $missed = $lines.Count - $covered
+            [pscustomobject]@{
+              File = $file
+              Missed = $missed
+              Covered = $covered
+              Percent = [math]::Round(100 * $covered / [math]::Max(1, $lines.Count), 2)
             }
           }
           if ($files) {
             $totalCovered = ($files | Measure-Object Covered -Sum).Sum
             $totalMissed = ($files | Measure-Object Missed -Sum).Sum
             $percent = [math]::Round(100 * $totalCovered / [math]::Max(1, $totalCovered + $totalMissed), 2)
-            Write-Host "Aggregate JaCoCo line coverage: $percent% ($totalCovered covered, $totalMissed missed)"
+            Write-Host "Production JaCoCo line coverage: $percent% ($totalCovered covered, $totalMissed missed)"
             $files | Sort-Object Missed -Descending | Select-Object -First 50 |
-              Format-Table Module, File, Missed, Covered, Percent -AutoSize | Out-String -Width 240 | Write-Host
+              Format-Table File, Missed, Covered, Percent -AutoSize | Out-String -Width 240 | Write-Host
+          } else {
+            Write-Warning 'No production source files were found in the JaCoCo reports.'
           }
 
       - name: Upload coverage to Codecov
