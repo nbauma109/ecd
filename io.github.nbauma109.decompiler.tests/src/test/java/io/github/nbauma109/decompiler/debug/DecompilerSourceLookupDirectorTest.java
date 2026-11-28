@@ -29,6 +29,7 @@ import org.eclipse.debug.ui.ISourcePresentation;
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.part.FileEditorInput;
 import org.junit.Rule;
@@ -36,6 +37,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.editor.DecompilerType;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 
@@ -121,13 +123,7 @@ public class DecompilerSourceLookupDirectorTest {
 
     @Test
     public void choosesTopLevelDecompilerInputForBinaryWithoutAttachedSource() throws Exception {
-        File fixture = DecompilerTestSupport.resolveBundleEntryAsFile(
-                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar");
-        // We use a separate archive so Eclipse cannot reuse another test's source attachment.
-        File isolatedJar = new File(directory.getRoot(), "debug-lookup.jar");
-        Files.copy(fixture.toPath(), isolatedJar.toPath());
-        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithJar(
-                isolatedJar, "debug-lookup-editor-input-project");
+        BundleJarProjectSetup setup = isolatedProject("debug-lookup-editor-input-project");
         try {
             IPackageFragment fragment = setup.jarRoot().getPackageFragment("fixture");
             IClassFile outer = fragment.getClassFile("Outer.class");
@@ -146,6 +142,55 @@ public class DecompilerSourceLookupDirectorTest {
         } finally {
             setup.project().delete(true, true, null);
         }
+    }
+
+    @Test
+    public void sourceLookupDecompilesBinaryAndReturnsTopLevelEditorInput() throws Exception {
+        BundleJarProjectSetup setup = isolatedProject("debug-lookup-decompilation-project");
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        String originalType = preferences.getString(JavaDecompilerPlugin.DECOMPILER_TYPE);
+        boolean originalAttach = preferences.getBoolean(JavaDecompilerPlugin.ATTACH_SOURCE);
+        boolean originalIgnore = preferences.getBoolean(JavaDecompilerPlugin.IGNORE_EXISTING);
+        try {
+            preferences.setValue(JavaDecompilerPlugin.DECOMPILER_TYPE, DecompilerType.getDefault());
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, false);
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, true);
+            IPackageFragment fragment = setup.jarRoot().getPackageFragment("fixture");
+            IClassFile outer = fragment.getClassFile("Outer.class");
+            IClassFile inner = fragment.getClassFile("Outer$Inner.class");
+            assertFalse(ClassFileResolver.hasAttachedSource(outer));
+            assertFalse(ClassFileResolver.hasRealSource(outer));
+            RecordingDirector delegate = new RecordingDirector();
+            delegate.source = inner;
+            DecompilerSourceLookupDirector director = new DecompilerSourceLookupDirector(delegate);
+            Object request = new Object();
+
+            DecompilerTestSupport.runOnUiThread(() -> {
+                Object source = director.getSourceElement(request);
+                assertNotNull(source);
+                assertSame(request, delegate.clearedElement);
+                assertTrue(DecompileBufferPopulator.wasDecompiled(inner));
+                assertEquals(JavaDecompilerPlugin.EDITOR_ID, director.getEditorId(null, source));
+                IEditorInput input = director.getEditorInput(source);
+                assertTrue(input instanceof IClassFileEditorInput);
+                assertEquals(outer, ((IClassFileEditorInput) input).getClassFile());
+            });
+            assertTrue(outer.getSource().contains("class Outer"));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.DECOMPILER_TYPE, originalType);
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, originalAttach);
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, originalIgnore);
+            setup.project().delete(true, true, null);
+        }
+    }
+
+    private BundleJarProjectSetup isolatedProject(String name) throws Exception {
+        File fixture = DecompilerTestSupport.resolveBundleEntryAsFile(
+                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar");
+        // We use a separate archive so Eclipse cannot reuse another test's source attachment.
+        File isolatedJar = new File(directory.getRoot(), name + ".jar");
+        Files.copy(fixture.toPath(), isolatedJar.toPath());
+        return DecompilerTestSupport.createJavaProjectWithJar(isolatedJar, name);
     }
 
     @Test
