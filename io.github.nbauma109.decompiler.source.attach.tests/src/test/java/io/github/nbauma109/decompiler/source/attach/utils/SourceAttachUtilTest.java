@@ -324,6 +324,71 @@ public class SourceAttachUtilTest {
         assertEquals(-1L, Files.mismatch(library.source().toPath(), replacement.toPath()));
     }
 
+    @Test
+    public void refreshUsesMavenSourceDirectlyWhenTemporaryArchiveExists() throws IOException, CoreException {
+        CachedLibrary library = cachedLibrary();
+        File mavenSource = copySourceToMavenRepository(library.source());
+        SourceBindingUtil.saveSourceBindingRecord(mavenSource, library.checksum(), null, library.temporary());
+
+        assertTrue(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+        assertDirectMavenAttachment(library, mavenSource);
+        assertTrue(library.temporary().isFile());
+    }
+
+    @Test
+    public void refreshUsesMavenSourceDirectlyWhenTemporaryArchiveIsMissing() throws IOException, CoreException {
+        CachedLibrary library = cachedLibrary();
+        File mavenSource = copySourceToMavenRepository(library.source());
+        SourceBindingUtil.saveSourceBindingRecord(mavenSource, library.checksum(), null, library.temporary());
+        Files.delete(library.temporary().toPath());
+
+        assertTrue(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+        assertDirectMavenAttachment(library, mavenSource);
+        assertFalse(library.temporary().exists());
+    }
+
+    @Test
+    public void reattachmentKeepsExistingMavenSourceWithoutRenaming() throws IOException, CoreException {
+        CachedLibrary library = cachedLibrary(InitialAttachment.SOURCE);
+        File mavenSource = copySourceToMavenRepository(library.source());
+        assertTrue(SourceAttachUtil.reattchSource(library.root(), mavenSource, mavenSource, null));
+        assertDirectMavenAttachment(library, mavenSource);
+
+        assertTrue(SourceAttachUtil.reattchSource(library.root(), mavenSource, mavenSource, null));
+        assertDirectMavenAttachment(library, mavenSource);
+        assertTrue(mavenSource.isFile());
+    }
+
+    @Test
+    public void reattachmentWithoutPriorSourceReturnsFalse() throws IOException, CoreException {
+        CachedLibrary library = cachedLibrary();
+        assertNull(library.root().getSourceAttachmentPath());
+        assertFalse(SourceAttachUtil.reattchSource(library.root(), library.source(), library.temporary(), null));
+        assertNull(library.root().getSourceAttachmentPath());
+        assertTrue(library.source().isFile());
+        assertTrue(library.temporary().isFile());
+    }
+
+    private File copySourceToMavenRepository(File source) throws IOException {
+        File directory = new File(SourceConstants.USER_M2_REPO_DIR,
+                "io/github/nbauma109/coverage-" + UUID.randomUUID());
+        Files.createDirectories(directory.toPath());
+        filesToDelete.add(directory);
+        File destination = new File(directory, "fixture-sources.jar");
+        Files.copy(source.toPath(), destination.toPath());
+        return destination;
+    }
+
+    private static void assertDirectMavenAttachment(CachedLibrary library, File source)
+            throws IOException, CoreException {
+        assertEquals(source.getCanonicalFile(),
+                library.root().getSourceAttachmentPath().toFile().getCanonicalFile());
+        String[] binding = SourceBindingUtil.getSourceFileBySha(library.checksum());
+        assertNotNull(binding);
+        assertEquals(source.getAbsolutePath(), binding[0]);
+        assertEquals(source.getAbsolutePath(), binding[1]);
+    }
+
     private CachedLibrary cachedLibrary() throws IOException, CoreException {
         return cachedLibrary(InitialAttachment.NONE);
     }

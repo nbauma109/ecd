@@ -21,7 +21,9 @@ import java.util.jar.JarOutputStream;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.Path;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
@@ -75,6 +77,36 @@ public class InternalBasedSourceAttacherTest {
         assertEquals(source.getCanonicalFile(), root.getSourceAttachmentPath().toFile().getCanonicalFile());
         assertTrue(attacher.attachSource(root, source));
         assertEquals(source.getCanonicalFile(), root.getSourceAttachmentPath().toFile().getCanonicalFile());
+    }
+
+    @Test
+    public void attachesSourceToClasspathVariableLibrary() throws Exception {
+        String binaryVariable = "ECD_COVERAGE_BINARY";
+        String sourceVariable = "SOURCE_ATTACHER";
+        IPath previousBinary = JavaCore.getClasspathVariable(binaryVariable);
+        IPath previousSource = JavaCore.getClasspathVariable(sourceVariable);
+        try {
+            File binary = setup.binaryJar();
+            JavaCore.setClasspathVariable(binaryVariable, Path.fromOSString(binary.getParent()), null);
+            IClasspathEntry entry = JavaCore.newVariableEntry(
+                    new Path(binaryVariable).append(binary.getName()), null, null);
+            setup.javaProject().setRawClasspath(new IClasspathEntry[] { entry }, null);
+            IPackageFragmentRoot root = setup.javaProject().getPackageFragmentRoot(binary.getAbsolutePath());
+            assertTrue(root.exists());
+
+            assertTrue(new InternalBasedSourceAttacherImpl36().attachSource(root, source));
+
+            assertEquals(source.getCanonicalFile(), root.getSourceAttachmentPath().toFile().getCanonicalFile());
+            IClasspathEntry updated = setup.javaProject().getRawClasspath()[0];
+            assertEquals(IClasspathEntry.CPE_VARIABLE, updated.getEntryKind());
+            assertEquals(new Path(sourceVariable).append(source.getName()), updated.getSourceAttachmentPath());
+            assertEquals(source.getParentFile().getCanonicalFile(),
+                    JavaCore.getClasspathVariable(sourceVariable).toFile().getCanonicalFile());
+        } finally {
+            setup.javaProject().setRawClasspath(new IClasspathEntry[0], null);
+            JavaCore.setClasspathVariable(binaryVariable, previousBinary, null);
+            JavaCore.setClasspathVariable(sourceVariable, previousSource, null);
+        }
     }
 
     @Test
