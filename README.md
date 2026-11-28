@@ -188,7 +188,6 @@ Access comprehensive JVM instruction reference documentation by navigating to "H
 The following keyboard shortcuts are available when working with decompiled class files:
 
 - **Ctrl+Alt+,** - Trigger decompilation
-- **Ctrl+Alt+.** - Toggle debug mode
 
 ## How to uninstall ECD++?
   1. Click on _"Help > About Eclipse > Installation Details > Installation Software"_,

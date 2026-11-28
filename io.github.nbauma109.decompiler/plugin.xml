@@ -117,31 +117,16 @@
             id="io.github.nbauma109.decompiler.decompile">  
       </command> 
       <command  
-            name="Decompile"  
-            categoryId="io.github.nbauma109.decompiler"  
-            id="io.github.nbauma109.decompiler.debugMode">  
-      </command>
-      <command  
             name="Show Source Code"  
             categoryId="io.github.nbauma109.decompiler"  
             id="io.github.nbauma109.decompiler.sourcecode">  
       </command>
-      <command  
-            name="Decompile"  
-            categoryId="io.github.nbauma109.decompiler"  
-            id="io.github.nbauma109.decompiler.decompile">  
-      </command>  
    </extension> 
    <extension
      point="org.eclipse.ui.bindings">
      <key
           sequence="Ctrl+Alt+,"
           commandId="io.github.nbauma109.decompiler.decompile"
-          schemeId="org.eclipse.ui.defaultAcceleratorConfiguration">
-    </key>
-    <key
-          sequence="Ctrl+Alt+."
-          commandId="io.github.nbauma109.decompiler.debugMode"
           schemeId="org.eclipse.ui.defaultAcceleratorConfiguration">
     </key>
    </extension>

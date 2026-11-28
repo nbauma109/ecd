@@ -219,10 +219,6 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
         getPreferenceStore().setValue(PREF_DISPLAY_LINE_NUMBERS, display);
     }
 
-    public void setExportEncoding(String encoding) {
-        getPreferenceStore().setValue(EXPORT_ENCODING, encoding);
-    }
-
     public String getExportEncoding() {
         return getPreferenceStore().getString(EXPORT_ENCODING);
     }
