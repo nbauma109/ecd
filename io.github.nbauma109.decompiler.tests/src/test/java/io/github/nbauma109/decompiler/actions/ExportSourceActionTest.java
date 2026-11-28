@@ -8,15 +8,19 @@
 
 package io.github.nbauma109.decompiler.actions;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -42,6 +46,7 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaModelException;
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -410,6 +415,112 @@ public class ExportSourceActionTest {
         new ExportSourceAction(List.of()).run();
         new ExportSourceAction(List.of("unrelated")).run();
         assertTrue(new ExportSourceAction(List.of()).isEnabled());
+    }
+
+    @Test
+    public void singleClassExportWritesSourceToChosenDestination() throws IOException, JavaModelException {
+        IClassFile classFile = jarRoot.getPackageFragment("test").getClassFile("Test.class");
+        assertTrue(classFile.exists());
+        File destination = new File(tempDirForTest, "single/Test.java");
+        String decompiler = resolveDecompilerTypeForTest();
+        assertFalse(decompiler.isEmpty());
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        String originalType = preferences.getString(JavaDecompilerPlugin.DECOMPILER_TYPE);
+        try {
+            preferences.setValue(JavaDecompilerPlugin.DECOMPILER_TYPE, decompiler);
+            RecordingExportAction action = new RecordingExportAction(List.of(classFile),
+                    " " + destination.getAbsolutePath() + " ");
+            DecompilerTestSupport.runOnUiThread(action::run);
+            assertEquals("Test", action.suggestedName);
+            assertArrayEquals(new String[] { "*.java" }, action.extensions);
+            assertTrue(destination.isFile());
+            String encoding = JavaDecompilerPlugin.getDefault().getExportEncoding();
+            Charset charset = Optional.ofNullable(encoding).filter(value -> !value.isBlank())
+                    .map(Charset::forName).orElse(StandardCharsets.UTF_8);
+            assertTrue(Files.readString(destination.toPath(), charset).contains("class Test"));
+            assertTrue(action.exportedElements.isEmpty());
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.DECOMPILER_TYPE, originalType);
+        }
+    }
+
+    @Test
+    public void archiveSelectionExportsAllRootChildren() throws JavaModelException {
+        File destination = new File(tempDirForTest, "archive.zip");
+        RecordingExportAction action = new RecordingExportAction(List.of(jarRoot), destination.getAbsolutePath());
+        DecompilerTestSupport.runOnUiThread(action::run);
+        assertEquals("test-src", action.suggestedName);
+        assertArrayEquals(new String[] { "*.zip" }, action.extensions);
+        assertEquals(destination.getAbsolutePath(), action.exportedPath);
+        assertEquals(List.of(jarRoot.getChildren()), action.exportedElements);
+    }
+
+    @Test
+    public void classAndPackageSelectionsExportOnlySelectedElements() {
+        IPackageFragment fragment = jarRoot.getPackageFragment("test");
+        IClassFile first = fragment.getClassFile("Test.class");
+        IClassFile second = fragment.getClassFile("Test$Inner1.class");
+        assertTrue(first.exists());
+        assertTrue(second.exists());
+        assertSelectedExport(List.of(first, second));
+        assertSelectedExport(List.of(fragment));
+        assertSelectedExport(List.of(fragment, first));
+    }
+
+    private void assertSelectedExport(List<IJavaElement> elements) {
+        File destination = new File(tempDirForTest, "selection.zip");
+        RecordingExportAction action = new RecordingExportAction(elements, destination.getAbsolutePath());
+        DecompilerTestSupport.runOnUiThread(action::run);
+        assertEquals("test-src", action.suggestedName);
+        assertArrayEquals(new String[] { "*.zip" }, action.extensions);
+        assertEquals(destination.getAbsolutePath(), action.exportedPath);
+        assertEquals(elements, action.exportedElements);
+    }
+
+    @Test
+    public void canceledOrBlankDestinationSkipsExportForEverySelectionKind() {
+        IPackageFragment fragment = jarRoot.getPackageFragment("test");
+        IClassFile classFile = fragment.getClassFile("Test.class");
+        List<List<?>> selections = List.of(List.of(classFile), List.of(jarRoot), List.of(fragment));
+        for (List<?> selection : selections) {
+            assertCanceledExport(selection, null);
+            assertCanceledExport(selection, "   ");
+        }
+    }
+
+    private void assertCanceledExport(List<?> selection, String destination) {
+        RecordingExportAction action = new RecordingExportAction(selection, destination);
+        DecompilerTestSupport.runOnUiThread(action::run);
+        assertNotNull(action.suggestedName);
+        assertTrue(action.exportedElements.isEmpty());
+        assertNull(action.exportedPath);
+    }
+
+    private static final class RecordingExportAction extends ExportSourceAction {
+        private final String destination;
+        private String suggestedName;
+        private String[] extensions;
+        private String exportedPath;
+        private List<IJavaElement> exportedElements = List.of();
+
+        private RecordingExportAction(List<?> selection, String destination) {
+            super(selection);
+            this.destination = destination;
+        }
+
+        @Override
+        protected String selectDestination(String fileName, String[] filterExtensions) {
+            suggestedName = fileName;
+            extensions = filterExtensions.clone();
+            return destination;
+        }
+
+        @Override
+        protected void exportPackagesSource(String decompilerType, boolean reuseBuf, boolean always,
+                String projectFile, IJavaElement[] children) {
+            exportedPath = projectFile;
+            exportedElements = List.of(children);
+        }
     }
 
     private File createTempZipFile() throws IOException {

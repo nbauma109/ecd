@@ -22,6 +22,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +63,7 @@ import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.ui.IEditorDescriptor;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IViewPart;
@@ -79,7 +81,11 @@ import org.junit.Test;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.SetupRunnable;
+import io.github.nbauma109.decompiler.actions.BaseDecompilerHandler;
+import io.github.nbauma109.decompiler.actions.DecompileAction;
 import io.github.nbauma109.decompiler.actions.DecompileActionGroup;
+import io.github.nbauma109.decompiler.actions.ExportEditorSourceAction;
+import io.github.nbauma109.decompiler.actions.OpenClassWithContributionFactory.OpenClassesAction;
 import io.github.nbauma109.decompiler.search.ApplicationLibrarySearchMatchPresentation;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Kind;
@@ -87,6 +93,7 @@ import io.github.nbauma109.decompiler.search.BytecodeSearchMatch;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 import io.github.nbauma109.decompiler.util.ClassUtil;
+import io.github.nbauma109.decompiler.util.UIUtil;
 
 @SuppressWarnings("restriction")
 public class JavaDecompilerClassFileEditorTest {
@@ -269,6 +276,46 @@ public class JavaDecompilerClassFileEditorTest {
                 shell.dispose();
             }
         });
+    }
+
+    @Test
+    public void openWithActionReusesDecompilerEditorForSelectedClass() throws CoreException {
+        IClassFile classFile = jarRoot.getPackageFragment(TEST_PACKAGE).getClassFile(TEST_TOP_LEVEL_CLASS);
+        openedEditor = openDefault(classFile);
+        assertTrue(openedEditor instanceof JavaDecompilerClassFileEditor);
+        DecompilerTestSupport.runOnUiThread(() -> {
+            IEditorDescriptor descriptor = PlatformUI.getWorkbench().getEditorRegistry()
+                    .findEditor(JavaDecompilerPlugin.EDITOR_ID);
+            assertNotNull(descriptor);
+            OpenClassesAction action = new OpenClassesAction(descriptor, List.of(classFile), DECOMPILER_FERNFLOWER);
+            assertEquals(DECOMPILER_FERNFLOWER, action.getText());
+            assertNotNull(action.getImageDescriptor());
+            action.run();
+            assertSame(openedEditor, openedEditor.getSite().getPage().getActiveEditor());
+            assertSame(openedEditor, UIUtil.getActiveDecompilerEditor());
+            assertTrue(new ExportEditorSourceAction().isEnabled());
+        });
+        assertTrue(waitForNonEmptyDocument(adaptToTextEditor(openedEditor).getDocumentProvider()
+                .getDocument(openedEditor.getEditorInput())).contains(TEST_TOP_LEVEL_SOURCE_DECLARATION));
+    }
+
+    @Test
+    public void decompilerCommandsRefreshTheActiveEditorWithoutClassSelection() throws CoreException {
+        IClassFile classFile = jarRoot.getPackageFragment(TEST_PACKAGE).getClassFile(TEST_TOP_LEVEL_CLASS);
+        openedEditor = openDefault(classFile);
+        JavaDecompilerClassFileEditor editor = (JavaDecompilerClassFileEditor) openedEditor;
+        DecompilerTestSupport.runOnUiThread(() -> {
+            editor.getSite().getPage().activate(editor);
+            assertSame(editor, UIUtil.getActiveEditor());
+            assertNull(UIUtil.getActiveSelection());
+            DecompileAction action = new DecompileAction();
+            assertTrue(action.isEnabled());
+            action.run();
+            assertNull(new BaseDecompilerHandler().handleDecompile(DECOMPILER_FERNFLOWER));
+            assertSame(editor, UIUtil.getActiveEditor());
+        });
+        assertTrue(waitForNonEmptyDocument(adaptToTextEditor(editor).getDocumentProvider()
+                .getDocument(editor.getEditorInput())).contains(TEST_TOP_LEVEL_SOURCE_DECLARATION));
     }
 
     @Test
