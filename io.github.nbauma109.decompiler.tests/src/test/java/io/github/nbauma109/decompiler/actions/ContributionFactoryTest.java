@@ -207,34 +207,42 @@ public class ContributionFactoryTest {
 
         @Override
         public void addSelectionListener(ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void addSelectionListener(String partId, ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void removeSelectionListener(ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void removeSelectionListener(String partId, ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void addPostSelectionListener(ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void addPostSelectionListener(String partId, ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void removePostSelectionListener(ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
 
         @Override
         public void removePostSelectionListener(String partId, ISelectionListener listener) {
+            throw new UnsupportedOperationException("Selection listeners are not required for menu evaluation");
         }
     }
 }
