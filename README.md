@@ -188,6 +188,7 @@ Access comprehensive JVM instruction reference documentation by navigating to "H
 The following keyboard shortcuts are available when working with decompiled class files:
 
 - **Ctrl+Alt+,** - Trigger decompilation
+- **Ctrl+Alt+.** - Toggle temporary debug alignment for the current Eclipse session and refresh the active decompiler editor. This does not change saved preferences; the alignment preference and Debug perspective can still require alignment.
 
 ## How to uninstall ECD++?
   1. Click on _"Help > About Eclipse > Installation Details > Installation Software"_,

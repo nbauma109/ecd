@@ -100,6 +100,7 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
     private static JavaDecompilerPlugin plugin;
 
     private IPreferenceStore preferenceStore;
+    private volatile boolean temporaryDebugAlignment;
 
     public static JavaDecompilerPlugin getDefault() {
         return plugin;
@@ -212,7 +213,11 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
     }
 
     public boolean isDebug() {
-        return getPreferenceStore().getBoolean(ALIGN);
+        return temporaryDebugAlignment || getPreferenceStore().getBoolean(ALIGN);
+    }
+
+    public void toggleTemporaryDebugAlignment() {
+        temporaryDebugAlignment = !temporaryDebugAlignment;
     }
 
     public void displayLineNumber(Boolean display) {
