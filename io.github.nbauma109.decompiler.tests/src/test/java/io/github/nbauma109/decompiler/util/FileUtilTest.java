@@ -12,6 +12,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import java.io.BufferedOutputStream;
@@ -32,6 +33,10 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.io.FileUtils;
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.jface.preference.IPreferenceStore;
+
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -186,6 +191,116 @@ public class FileUtilTest {
 
         assertEquals("one", new String(entries.get(KEEP1_TXT), StandardCharsets.UTF_8));
         assertEquals("two", new String(entries.get("sub/keep2.txt"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void configuredEncodingAndDefaultEncodingAreHonored() throws IOException {
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        String previous = preferences.getString(JavaDecompilerPlugin.EXPORT_ENCODING);
+        String content = "caf\u00e9";
+        try {
+            preferences.setValue(JavaDecompilerPlugin.EXPORT_ENCODING, StandardCharsets.UTF_16LE.name());
+            File explicit = resolve("explicit.txt");
+            FileUtil.writeToFile(explicit, content);
+            assertArrayEquals(content.getBytes(StandardCharsets.UTF_16LE), Files.readAllBytes(explicit.toPath()));
+            preferences.setValue(JavaDecompilerPlugin.EXPORT_ENCODING, "");
+            File fallback = resolve("fallback.txt");
+            FileUtil.writeToFile(fallback, content);
+            assertArrayEquals(content.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(fallback.toPath()));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.EXPORT_ENCODING, previous);
+        }
+    }
+
+    @Test
+    public void zipAndCleanupReportPackageProgress() throws IOException {
+        File root = resolve("export");
+        File folder = new File(root, "1234567890123/fixture");
+        assertTrue(folder.mkdirs());
+        FileUtil.writeToFile(new File(folder, "Example.java"), "class Example {}");
+        File archive = resolve("export.zip");
+        RecordingMonitor zipMonitor = new RecordingMonitor();
+        try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(archive.toPath()))) {
+            FileUtil.recursiveZip(zipMonitor, output, folder, "fixture", null, 10);
+        }
+        assertEquals(10, zipMonitor.progress);
+        assertEquals("fixture/Example.java", zipMonitor.lastSubTask);
+        assertTrue(readZipEntries(archive).containsKey("fixture/Example.java"));
+
+        RecordingMonitor cleanupMonitor = new RecordingMonitor();
+        FileUtil.deleteDirectory(cleanupMonitor, root, 10);
+        assertEquals(10, cleanupMonitor.progress);
+        assertEquals("fixture" + File.separator + "Example.java", cleanupMonitor.lastSubTask);
+        assertFalse(root.exists());
+    }
+
+    @Test
+    public void deletingMissingDirectoryIsHarmlessButRegularFileIsRejected() throws IOException {
+        File missing = resolve("missing-directory");
+        FileUtil.deleteDirectory(new NullProgressMonitor(), missing, 1);
+        assertFalse(missing.exists());
+        File regular = resolve("regular.txt");
+        Files.writeString(regular.toPath(), "content");
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.deleteDirectory(null, regular, 1));
+        assertTrue(regular.isFile());
+    }
+
+    @Test
+    public void copyCreatesNestedDestinationAndOverwritesExistingContent() throws IOException {
+        File source = resolve("copy-source.bin");
+        File target = resolve("nested/target/copy.bin");
+        byte[] original = { 1, 3, 5, 7 };
+        byte[] replacement = { 2, 4, 6 };
+        Files.write(source.toPath(), original);
+
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+        assertArrayEquals(original, Files.readAllBytes(target.toPath()));
+        Files.write(source.toPath(), replacement);
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+        assertArrayEquals(replacement, Files.readAllBytes(target.toPath()));
+    }
+
+    @Test
+    public void missingCopySourceLeavesExistingDestinationUnchanged() throws IOException {
+        File source = resolve("missing-source.bin");
+        File target = resolve("existing-target.bin");
+        byte[] content = { 9, 8, 7 };
+        Files.write(target.toPath(), content);
+
+        FileUtil.copyFile(source.getAbsolutePath(), target.getAbsolutePath());
+
+        assertArrayEquals(content, Files.readAllBytes(target.toPath()));
+        assertFalse(source.exists());
+        assertNull(FileUtil.getContent(null));
+    }
+
+    @Test
+    public void invalidWriteDestinationDoesNotReplaceDirectory() throws IOException {
+        File target = resolve("directory");
+        assertTrue(target.mkdirs());
+        File child = new File(target, "preserved.txt");
+        Files.writeString(child.toPath(), "preserved");
+
+        FileUtil.writeToFile(target, "new content");
+        FileUtil.writeToFile(target, "new content", StandardCharsets.UTF_8.name());
+
+        assertTrue(target.isDirectory());
+        assertEquals("preserved", Files.readString(child.toPath()));
+    }
+
+    private static final class RecordingMonitor extends NullProgressMonitor {
+        private int progress;
+        private String lastSubTask;
+
+        @Override
+        public void worked(int work) {
+            progress += work;
+        }
+
+        @Override
+        public void subTask(String name) {
+            lastSubTask = name;
+        }
     }
 
     private File resolve(String relativePath) {

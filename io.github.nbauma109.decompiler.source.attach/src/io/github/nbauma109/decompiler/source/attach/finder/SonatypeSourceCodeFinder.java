@@ -200,7 +200,7 @@ public class SonatypeSourceCodeFinder extends AbstractSourceCodeFinder implement
         return ""; //$NON-NLS-1$
     }
 
-    private String postJson(String apiUrl, String payload) throws IOException {
+    protected String postJson(String apiUrl, String payload) throws IOException {
         EcfHttpClient client = new EcfHttpClient();
         client.setConnectTimeout(5000);
         client.setReadTimeout(5000);

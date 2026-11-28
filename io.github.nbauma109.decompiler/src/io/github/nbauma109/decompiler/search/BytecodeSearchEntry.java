@@ -67,7 +67,7 @@ public class BytecodeSearchEntry {
         this(kind, declaration, elementReference, symbolReference, access, typeCategory, 1);
     }
 
-    BytecodeSearchEntry(Kind kind, boolean declaration, ElementReference elementReference,
+    public BytecodeSearchEntry(Kind kind, boolean declaration, ElementReference elementReference,
             SymbolReference symbolReference, Access access, TypeCategory typeCategory, int occurrenceCount) {
         this.kind = kind;
         this.declaration = declaration;
@@ -109,10 +109,10 @@ public class BytecodeSearchEntry {
         return Strings.CS.contains(elementHandle, "[~") ? element : null; //$NON-NLS-1$
     }
 
-    record ElementReference(String handle, IJavaElement anonymousFallback) {
+    public record ElementReference(String handle, IJavaElement anonymousFallback) {
     }
 
-    record SymbolReference(String name, String qualifiedName, String declaringTypeName, String descriptor) {
+    public record SymbolReference(String name, String qualifiedName, String declaringTypeName, String descriptor) {
     }
 
     Kind getKind() {
@@ -123,7 +123,7 @@ public class BytecodeSearchEntry {
         return declaration;
     }
 
-    IJavaElement getElement() {
+    public IJavaElement getElement() {
         IJavaElement element = elementHandle == null ? null : JavaCore.create(elementHandle);
         return element == null ? anonymousElementFallback : element;
     }
@@ -132,7 +132,7 @@ public class BytecodeSearchEntry {
         return elementHandle;
     }
 
-    IJavaElement getAnonymousElementFallback() {
+    public IJavaElement getAnonymousElementFallback() {
         return anonymousElementFallback;
     }
 
@@ -148,19 +148,19 @@ public class BytecodeSearchEntry {
         return declaringTypeName;
     }
 
-    String getDescriptor() {
+    public String getDescriptor() {
         return descriptor;
     }
 
-    Access getAccess() {
+    public Access getAccess() {
         return access;
     }
 
-    TypeCategory getTypeCategory() {
+    public TypeCategory getTypeCategory() {
         return typeCategory;
     }
 
-    int getOccurrenceCount() {
+    public int getOccurrenceCount() {
         return occurrenceCount;
     }
 

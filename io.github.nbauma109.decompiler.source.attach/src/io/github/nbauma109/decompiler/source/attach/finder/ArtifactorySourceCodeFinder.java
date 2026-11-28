@@ -147,7 +147,7 @@ public class ArtifactorySourceCodeFinder extends AbstractSourceCodeFinder implem
         String url = buildSearchUrl(apiUrl, g, a, v, c, sha1);
 
         try {
-            EcfHttpClient client = new EcfHttpClient();
+            EcfHttpClient client = newHttpClient();
             client.setConnectTimeout(5000);
             client.setReadTimeout(5000);
             String json = new String(client.downloadToBytes(url), StandardCharsets.UTF_8);
@@ -158,6 +158,10 @@ public class ArtifactorySourceCodeFinder extends AbstractSourceCodeFinder implem
         }
 
         return results;
+    }
+
+    protected EcfHttpClient newHttpClient() {
+        return new EcfHttpClient();
     }
 
     private String buildSearchUrl(String apiUrl, String g, String a, String v, String c, String sha1) {

@@ -10,6 +10,8 @@ package io.github.nbauma109.decompiler.search;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.sql.Connection;
@@ -20,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.core.runtime.CoreException;
 import org.junit.Test;
 
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Kind;
@@ -176,6 +179,104 @@ public class SqliteEntryStoreTest {
             Map<String, Integer> liveLocations = new HashMap<>();
             assertTrue(SqliteEntryStore.pruneOrphanJarRows(conn, liveLocations));
             assertFalse(SqliteEntryStore.pruneOrphanJarRows(conn, liveLocations));
+        }
+    }
+
+    @Test
+    public void registrationReusesContentAndReplacesChangedLocation() throws Exception {
+        try (Connection connection = SqliteEntryStore.openInMemoryDatabase()) {
+            connection.setAutoCommit(false);
+            SqliteEntryStore.JarRegistration first = SqliteEntryStore.registerJar(connection,
+                    "=first", "/first.jar", 1, 100, 25, 42, "hash-one");
+            SqliteEntryStore.JarRegistration alias = SqliteEntryStore.registerJar(connection,
+                    "=alias", "/alias.jar", 2, 100, 25, 42, "hash-one");
+            SqliteEntryStore.JarRegistration replacement = SqliteEntryStore.registerJar(connection,
+                    "=first", "/first.jar", 3, 200, 25, 43, "hash-two");
+            connection.commit();
+
+            assertTrue(first.needsIndexing());
+            assertFalse(alias.needsIndexing());
+            assertTrue(replacement.needsIndexing());
+            assertEquals(first.jarId(), alias.jarId());
+            assertNotEquals(first.jarId(), replacement.jarId());
+
+            Object lock = new Object();
+            assertEquals(-1, SqliteEntryStore.findJar(connection, lock,
+                    new SqliteEntryStore.JarKey("=first", "/first.jar", 1, 100, 25, 42, "hash-one")));
+            assertEquals(replacement.jarId(), SqliteEntryStore.findJar(connection, lock,
+                    new SqliteEntryStore.JarKey("=first", "/first.jar", 3, 200, 25, 43, "hash-two")));
+            assertEquals(-1, SqliteEntryStore.findJar(connection, lock,
+                    new SqliteEntryStore.JarKey("=first", "/first.jar", 3, 200, 25, 43, "wrong-hash")));
+            assertEquals(first.jarId(), SqliteEntryStore.findJar(connection, lock,
+                    new SqliteEntryStore.JarKey("=alias", "/alias.jar", 2, 100, 25, 42, "hash-one")));
+
+            Map<String, Integer> live = Map.of("=first" + '\0' + "/first.jar", replacement.jarId());
+            assertTrue(SqliteEntryStore.pruneOrphanJarRows(connection, live));
+            assertFalse(SqliteEntryStore.pruneOrphanJarRows(connection, live));
+            assertEquals(-1, SqliteEntryStore.findJar(connection, lock,
+                    new SqliteEntryStore.JarKey("=alias", "/alias.jar", 2, 100, 25, 42, "hash-one")));
+            connection.commit();
+        }
+    }
+
+    @Test
+    public void wildcardAndSingleNameQueriesRespectKindAndBlankInputs() throws Exception {
+        try (Connection connection = databaseWithEntries();
+                SqliteEntryStore store = new SqliteEntryStore(connection, new Object(), 1)) {
+            assertEquals(4, store.size());
+            List<BytecodeSearchEntry> matches = new ArrayList<>();
+            store.collect(Kind.METHOD, null, null, true, matches::add);
+            assertEquals(4, matches.size());
+            matches.clear();
+            store.collect(Kind.FIELD, null, null, true, matches::add);
+            assertTrue(matches.isEmpty());
+            store.collect(Kind.METHOD, null, null, false, matches::add);
+            store.collect(Kind.METHOD, " ", "", false, matches::add);
+            assertTrue(matches.isEmpty());
+            store.collect(Kind.METHOD, "alpha", null, false, matches::add);
+            assertEquals(2, matches.size());
+            matches.clear();
+            store.collect(Kind.METHOD, null, "pkg.Gamma", false, matches::add);
+            assertEquals(1, matches.size());
+            assertEquals("pkg.Gamma", matches.get(0).getName());
+        }
+    }
+
+    @Test
+    public void missingJarHasNoEntriesAndSharedConnectionRemainsOpen() throws Exception {
+        try (Connection connection = databaseWithEntries()) {
+            try (SqliteEntryStore store = new SqliteEntryStore(connection, new Object(), -1)) {
+                assertEquals(0, store.size());
+                List<BytecodeSearchEntry> matches = new ArrayList<>();
+                store.collect(Kind.METHOD, null, null, true, matches::add);
+                assertTrue(matches.isEmpty());
+            }
+            assertFalse(connection.isClosed());
+        }
+    }
+
+    @Test
+    public void ownedConnectionIsClosedAndQueryFailureIsReported() throws Exception {
+        try (Connection connection = databaseWithEntries();
+                SqliteEntryStore store = new SqliteEntryStore(connection, new Object(), 1, true)) {
+            store.close();
+            assertTrue(connection.isClosed());
+            CoreException failure = assertThrows(CoreException.class,
+                    () -> store.collect(Kind.METHOD, null, null, true, entry -> { }));
+            assertEquals("io.github.nbauma109.decompiler", failure.getStatus().getPlugin());
+            assertNotNull(failure.getCause());
+        }
+    }
+
+    @Test
+    public void removesOnlyStringsThatAreNotReferencedByAnyEntry() throws Exception {
+        try (Connection connection = databaseWithEntries(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO strings(id, value) VALUES(99, 'unused')");
+            SqliteEntryStore.pruneOrphanStrings(connection);
+            try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM strings")) {
+                assertTrue(rows.next());
+                assertEquals(5, rows.getInt(1));
+            }
         }
     }
 

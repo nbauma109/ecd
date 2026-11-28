@@ -81,15 +81,12 @@ public class ExportSourceAction extends Action {
         if (selection.size() == 1 && firstElement instanceof IClassFile cf) {
             exportClass(decompilerType, reuseBuf, always, cf);
         } else if (selection.size() == 1 && firstElement instanceof IPackageFragmentRoot root) {
-            FileDialog dialog = new FileDialog(Display.getDefault().getActiveShell(), SWT.SAVE | SWT.SHEET);
             String fileName = root.getElementName();
             int index = fileName.lastIndexOf('.');
             if (index != -1) {
                 fileName = fileName.substring(0, index);
             }
-            dialog.setFileName(fileName + "-src"); //$NON-NLS-1$
-            dialog.setFilterExtensions(ZIP_FILTER);
-            String file = dialog.open();
+            String file = selectDestination(fileName + "-src", ZIP_FILTER); //$NON-NLS-1$
             if (file == null || file.trim().isEmpty()) {
                 return;
             }
@@ -111,15 +108,12 @@ public class ExportSourceAction extends Action {
             if (root == null) {
                 return;
             }
-            FileDialog dialog = new FileDialog(Display.getDefault().getActiveShell(), SWT.SAVE | SWT.SHEET);
             String fileName = root.getElementName();
             int index = fileName.lastIndexOf('.');
             if (index != -1) {
                 fileName = fileName.substring(0, index);
             }
-            dialog.setFileName(fileName + "-src"); //$NON-NLS-1$
-            dialog.setFilterExtensions(ZIP_FILTER);
-            String file = dialog.open();
+            String file = selectDestination(fileName + "-src", ZIP_FILTER); //$NON-NLS-1$
             if (file == null || file.trim().isEmpty()) {
                 return;
             }
@@ -130,7 +124,7 @@ public class ExportSourceAction extends Action {
         }
     }
 
-    private void exportPackagesSource(final String decompilerType, final boolean reuseBuf, final boolean always,
+    protected void exportPackagesSource(final String decompilerType, final boolean reuseBuf, final boolean always,
             final String projectFile, final IJavaElement[] children) {
         try {
             final List<IStatus> exceptions = new ArrayList<>();
@@ -363,11 +357,8 @@ public class ExportSourceAction extends Action {
     }
 
     private void exportClass(String decompilerType, boolean reuseBuf, boolean always, IClassFile cf) {
-        FileDialog dialog = new FileDialog(Display.getDefault().getActiveShell(), SWT.SAVE | SWT.SHEET);
-        dialog.setFileName(cf.getElementName().replaceAll("\\..+", "")); //$NON-NLS-1$ //$NON-NLS-2$
-        dialog.setFilterExtensions(new String[] { "*.java" //$NON-NLS-1$
-        });
-        String file = dialog.open();
+        String file = selectDestination(cf.getElementName().replaceAll("\\..+", ""), //$NON-NLS-1$ //$NON-NLS-2$
+                new String[] { "*.java" }); //$NON-NLS-1$
         if (file == null || file.trim().isEmpty()) {
             return;
         }
@@ -396,6 +387,13 @@ public class ExportSourceAction extends Action {
                     Messages.getFormattedString(DECOMPILE_FAILED_KEY,
                             new String[] { className }));
         }
+    }
+
+    protected String selectDestination(String fileName, String[] filterExtensions) {
+        FileDialog dialog = new FileDialog(Display.getDefault().getActiveShell(), SWT.SAVE | SWT.SHEET);
+        dialog.setFileName(fileName);
+        dialog.setFilterExtensions(filterExtensions);
+        return dialog.open();
     }
 
     public static void ensureParentDirectoryExists(File target) throws IOException {

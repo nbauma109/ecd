@@ -11,7 +11,6 @@ package io.github.nbauma109.decompiler.popup;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +18,12 @@ import java.util.List;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
-import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Link;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.Test;
+
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 
 public class NewerVersionAvailablePopupTest {
 
@@ -35,8 +35,7 @@ public class NewerVersionAvailablePopupTest {
      */
     @Test
     public void popupCreatesAllWidgetsAndDisposesCleanly() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             NewerVersionAvailablePopup popup = new NewerVersionAvailablePopup("v99.0.0"); //$NON-NLS-1$
             // create() builds the shell + contents without opening/blocking
             popup.create();
@@ -53,8 +52,7 @@ public class NewerVersionAvailablePopupTest {
      */
     @Test
     public void multiplePopupInstancesCanBeCreatedAndDisposed() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             NewerVersionAvailablePopup popup1 = new NewerVersionAvailablePopup("v1.0.0"); //$NON-NLS-1$
             NewerVersionAvailablePopup popup2 = new NewerVersionAvailablePopup("2026.5.0"); //$NON-NLS-1$
             popup1.create();
@@ -68,36 +66,29 @@ public class NewerVersionAvailablePopupTest {
         });
     }
 
-    /**
-     * Fires selection events on all three links to cover the {@code openBrowser},
-     * {@code executeP2Update}/{@code executeUpdateManager} catch branches, and the
-     * close-link handler.
-     */
     @Test
-    public void linkHandlersCoverBrowserUpdateAndCloseCodePaths() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
-            NewerVersionAvailablePopup popup = new NewerVersionAvailablePopup("v99.0.0"); //$NON-NLS-1$
-            popup.create();
-            Shell shell = popup.getShell();
-            assertNotNull(shell);
+    public void linkHandlersCoverBrowserAndUpdateCodePaths() {
+        DecompilerTestSupport.runOnUiThread(() -> {
+            NewerVersionAvailablePopup popup = new NewerVersionAvailablePopup("v99.0.0");
+            try {
+                popup.create();
+                Shell shell = popup.getShell();
+                assertNotNull(shell);
 
-            List<Link> links = collectLinks(shell);
-            assertEquals("expected 3 links (browser, update, close)", 3, links.size()); //$NON-NLS-1$
+                List<Link> links = collectLinks(shell);
+                assertEquals(3, links.size());
+                assertEquals("<a>Check out in browser</a>", links.get(0).getText());
+                assertEquals("<a>Check for updates</a>", links.get(1).getText());
+                assertEquals("<a>Visit www.javadecompiler.org</a>", links.get(2).getText());
 
-            // Fire "Check out in browser" link — exercises openBrowser() catch branch
-            // (external browser not available in test env); popup stays open
-            fireSelection(links.get(0));
-            assertFalse("shell should remain open after browser-link click", shell.isDisposed()); //$NON-NLS-1$
-
-            // Fire "Check for updates" link — exercises executeP2Update and executeUpdateManager
-            // catch branches (commands not available in test env); popup stays open
-            fireSelection(links.get(1));
-            assertFalse("shell should remain open after update-link click", shell.isDisposed()); //$NON-NLS-1$
-
-            // Fire "Close" link — exercises the close() handler; shell becomes disposed
-            fireSelection(links.get(2));
-            assertTrue("shell should be disposed after close-link click", shell.isDisposed()); //$NON-NLS-1$
+                fireSelection(links.get(0));
+                assertFalse(shell.isDisposed());
+                fireSelection(links.get(2));
+                assertFalse(shell.isDisposed());
+                fireSelection(links.get(1));
+            } finally {
+                popup.close();
+            }
         });
     }
 

@@ -13,6 +13,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -28,6 +29,7 @@ import java.util.Enumeration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -41,6 +43,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.github.nbauma109.decompiler.util.EcfHttpClient;
+import io.github.nbauma109.decompiler.util.EcfHttpClient.EcfHttpStatusException;
 
 public class UrlDownloaderTest {
 
@@ -214,6 +217,76 @@ public class UrlDownloaderTest {
                 serverRunning.set(false);
             }
         }
+    }
+
+    @Test
+    public void unsuccessfulJsonPostPreservesResponseStatus() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            server.setSoTimeout(5000);
+            FutureTask<Void> response = new FutureTask<>(() -> {
+                try (Socket socket = server.accept()) {
+                    socket.setSoTimeout(5000);
+                    handleJsonPostRequest(socket, "{\"expected\":true}");
+                }
+                return null;
+            });
+            Thread worker = new Thread(response);
+            worker.setDaemon(true);
+            worker.start();
+
+            EcfHttpClient client = new EcfHttpClient();
+            client.setNoProxy(true);
+            String address = "http://localhost:" + server.getLocalPort() + "/api/internal/browse/components";
+            EcfHttpStatusException failure = assertThrows(EcfHttpStatusException.class,
+                    () -> client.postJson(address, "{\"expected\":false}"));
+            assertEquals(400, failure.getStatusCode());
+            assertTrue(failure.getMessage().contains("HTTP 400"));
+            response.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    public void removedRequestHeaderIsNotSentAndMissingArtifactStatusIsPreserved() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            server.setSoTimeout(5000);
+            FutureTask<String> request = new FutureTask<>(() -> {
+                try (Socket socket = server.accept()) {
+                    socket.setSoTimeout(5000);
+                    InputStream input = socket.getInputStream();
+                    StringBuilder headers = new StringBuilder();
+                    for (String line = readHttpLine(input); line != null && !line.isEmpty();
+                            line = readHttpLine(input)) {
+                        headers.append(line).append('\n');
+                    }
+                    socket.getOutputStream().write(
+                            "HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+                                    .getBytes(StandardCharsets.US_ASCII));
+                    return headers.toString();
+                }
+            });
+            Thread worker = new Thread(request);
+            worker.setDaemon(true);
+            worker.start();
+
+            EcfHttpClient client = new EcfHttpClient();
+            client.setNoProxy(true);
+            client.setRequestHeader("X-Fixture-Removed", "discard");
+            client.setRequestHeader("X-Fixture-Removed", null);
+            client.setRequestHeader("X-Fixture-Kept", "present");
+            assertEquals(404, client.getStatusCode("http://localhost:" + server.getLocalPort() + "/missing"));
+            String headers = request.get(5, TimeUnit.SECONDS);
+            assertTrue(headers.contains("HEAD /missing"));
+            assertTrue(headers.contains("X-Fixture-Kept: present"));
+            assertFalse(headers.contains("X-Fixture-Removed"));
+        }
+    }
+
+    @Test
+    public void malformedTransferAddressReturnsIOExceptionWithoutConnecting() {
+        EcfHttpClient client = new EcfHttpClient();
+        client.setNoProxy(true);
+        IOException failure = assertThrows(IOException.class, () -> client.downloadToBytes("http://invalid host/"));
+        assertTrue(failure.getMessage().contains("Invalid URL"));
     }
 
     @Test

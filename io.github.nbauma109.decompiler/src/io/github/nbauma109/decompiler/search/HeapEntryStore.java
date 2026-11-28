@@ -23,7 +23,7 @@ import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Access;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Kind;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.TypeCategory;
 
-final class HeapEntryStore implements EntryStore {
+public final class HeapEntryStore implements EntryStore {
 
     static final int NULL_ID = -1;
 
@@ -53,7 +53,7 @@ final class HeapEntryStore implements EntryStore {
         this.occurrenceCounts = arrays.columns().occurrenceCounts();
     }
 
-    static HeapEntryStore from(List<BytecodeSearchEntry> entries, int[] counts) {
+    public static HeapEntryStore from(List<BytecodeSearchEntry> entries, int[] counts) {
         Dictionary strings = new Dictionary();
         ElementDictionary elements = new ElementDictionary();
         int size = entries.size();
@@ -182,7 +182,7 @@ final class HeapEntryStore implements EntryStore {
         return kindAndFlags.length;
     }
 
-    BytecodeSearchEntry entry(int entryId) {
+    public BytecodeSearchEntry entry(int entryId) {
         int elementHandleId = elementHandleIds[entryId];
         return new BytecodeSearchEntry(kind(entryId), declaration(entryId),
                 BytecodeSearchEntry.elementReference(elementHandle(elementHandleId),
@@ -255,12 +255,12 @@ final class HeapEntryStore implements EntryStore {
         return (byte) flags;
     }
 
-    static class Dictionary {
+    public static class Dictionary {
 
         private final Map<String, Integer> ids = new HashMap<>();
         private final List<String> values = new ArrayList<>();
 
-        int id(String value) {
+        public int id(String value) {
             if (value == null) {
                 return NULL_ID;
             }
@@ -274,16 +274,16 @@ final class HeapEntryStore implements EntryStore {
             return id;
         }
 
-        String[] values() {
+        public String[] values() {
             return values.toArray(String[]::new);
         }
     }
 
-    static final class ElementDictionary extends Dictionary {
+    public static final class ElementDictionary extends Dictionary {
 
         private final List<IJavaElement> fallbacks = new ArrayList<>();
 
-        int id(String handle, IJavaElement fallback) {
+        public int id(String handle, IJavaElement fallback) {
             int id = super.id(handle);
             if (id != NULL_ID) {
                 while (fallbacks.size() <= id) {
@@ -296,11 +296,11 @@ final class HeapEntryStore implements EntryStore {
             return id;
         }
 
-        String[] handles() {
+        public String[] handles() {
             return values();
         }
 
-        IJavaElement[] fallbacks() {
+        public IJavaElement[] fallbacks() {
             return fallbacks.toArray(IJavaElement[]::new);
         }
     }

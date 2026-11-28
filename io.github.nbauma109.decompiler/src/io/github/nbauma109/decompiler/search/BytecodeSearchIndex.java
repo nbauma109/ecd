@@ -681,7 +681,7 @@ public final class BytecodeSearchIndex {
             this.entries = entries;
         }
 
-        void close() {
+        public void close() {
             entries.close();
         }
 
@@ -689,11 +689,11 @@ public final class BytecodeSearchIndex {
             return jar.lastModified() == lastModified && jar.length() == length;
         }
 
-        int entryCount() {
+        public int entryCount() {
             return entries.size();
         }
 
-        void collect(Kind kind, String name, String qualifiedName, boolean wildcard, EntryStore.EntryConsumer consumer)
+        public void collect(Kind kind, String name, String qualifiedName, boolean wildcard, EntryStore.EntryConsumer consumer)
                 throws CoreException {
             entries.collect(kind, name, qualifiedName, wildcard, consumer);
         }

@@ -714,7 +714,7 @@ public class NexusSourceCodeFinder extends AbstractSourceCodeFinder implements S
         }
     }
 
-    private EcfHttpClient newHttpClient() {
+    protected EcfHttpClient newHttpClient() {
         EcfHttpClient client = new EcfHttpClient();
         client.setConnectTimeout(15000);
         client.setReadTimeout(30000);

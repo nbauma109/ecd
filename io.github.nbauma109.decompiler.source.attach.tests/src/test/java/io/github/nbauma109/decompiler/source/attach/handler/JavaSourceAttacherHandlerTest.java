@@ -8,18 +8,24 @@
 
 package io.github.nbauma109.decompiler.source.attach.handler;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.core.resources.IProject;
@@ -36,6 +42,9 @@ import io.github.nbauma109.decompiler.source.attach.finder.SourceCodeFinder;
 import io.github.nbauma109.decompiler.source.attach.finder.SourceFileResult;
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport;
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.SingleLibrarySetup;
+import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.JavaProjectSetup;
+import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.LibrarySpec;
+import io.github.nbauma109.decompiler.source.attach.utils.SourceBindingUtil;
 import io.github.nbauma109.decompiler.source.attach.utils.SourceConstants;
 
 public class JavaSourceAttacherHandlerTest {
@@ -238,6 +247,57 @@ public class JavaSourceAttacherHandlerTest {
 
         // The Maven repo source file should still exist (not deleted)
         assertTrue(mavenRepoSourceJar.exists());
+    }
+
+    @Test
+    public void downloadedSourceIsCopiedToBothCachesAndAttached() throws IOException, CoreException {
+        String identifier = UUID.randomUUID().toString();
+        File binary = createArchive("binary-" + identifier + ".jar", "fixture/Example.class", identifier);
+        File downloaded = createArchive("download-" + identifier + ".jar", "fixture/Example.java",
+                "package fixture; class Example {}");
+        String sourceName = "cached-" + identifier + "-sources.jar";
+        File persistent = new File(SourceConstants.SourceAttacherDir, sourceName);
+        File temporary = new File(SourceConstants.getSourceTempDir(), sourceName);
+        filesToDelete.add(persistent);
+        filesToDelete.add(temporary);
+        byte[] expected = Files.readAllBytes(downloaded.toPath());
+
+        JavaProjectSetup setup = SourceAttachTestSupport.createJavaProjectWithLibraries(
+                "process-downloaded-" + identifier, projectsToDelete, new LibrarySpec(binary, null));
+        IPackageFragmentRoot root = setup.roots().get(0);
+        String binaryPath = binary.getCanonicalPath();
+        String url = "https://example.invalid/" + sourceName;
+        JavaSourceAttacherHandler.putRequest(binaryPath, root);
+        Set<String> pending = new HashSet<>(Set.of(binaryPath));
+        List<SourceFileResult> responses = new ArrayList<>();
+        responses.add(new SourceFileResult(new FinderWithDownloadUrl(url), binaryPath,
+                downloaded.getAbsolutePath(), sourceName, 100));
+
+        JavaSourceAttacherHandler.processLibSources(pending, responses);
+
+        assertTrue(pending.isEmpty());
+        assertTrue(responses.isEmpty());
+        assertTrue(persistent.isFile());
+        assertTrue(temporary.isFile());
+        assertEquals(-1L, Files.mismatch(persistent.toPath(), temporary.toPath()));
+        assertArrayEquals(expected, Files.readAllBytes(persistent.toPath()));
+        assertEquals(temporary.getCanonicalFile(), root.getSourceAttachmentPath().toFile().getCanonicalFile());
+        String[] binding = SourceBindingUtil.getSourceFileByDownloadUrl(url);
+        assertNotNull(binding);
+        assertEquals(persistent.getAbsolutePath(), binding[0]);
+        assertEquals(temporary.getAbsolutePath(), binding[1]);
+        assertFalse(downloaded.exists());
+    }
+
+    private File createArchive(String name, String entry, String contents) throws IOException {
+        File archive = new File(SourceAttachTestSupport.ensureTargetDir(), name);
+        filesToDelete.add(archive);
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(archive.toPath()))) {
+            output.putNextEntry(new JarEntry(entry));
+            output.write(contents.getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+        return archive;
     }
 
     private static final class FinderWithDownloadUrl implements SourceCodeFinder {

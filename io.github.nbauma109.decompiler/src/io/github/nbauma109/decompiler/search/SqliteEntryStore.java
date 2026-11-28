@@ -230,7 +230,7 @@ boolean needsReset = hasColumn(conn, "entries", "normalized_name") //$NON-NLS-1$
         return changed;
     }
 
-    static void pruneOrphanStrings(Connection conn) throws SQLException {
+    public static void pruneOrphanStrings(Connection conn) throws SQLException {
         try (var s = conn.createStatement()) {
             s.execute("""
                     DELETE FROM strings WHERE id NOT IN (
