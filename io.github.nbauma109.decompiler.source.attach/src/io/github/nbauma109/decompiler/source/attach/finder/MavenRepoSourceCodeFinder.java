@@ -135,7 +135,7 @@ public class MavenRepoSourceCodeFinder extends AbstractSourceCodeFinder implemen
                     + "&rows=20&wt=json"; //$NON-NLS-1$
             String json;
             // Use ECF for HTTP downloads with automatic proxy authentication
-            EcfHttpClient client = new EcfHttpClient();
+            EcfHttpClient client = newHttpClient();
             byte[] bytes = client.downloadToBytes(url);
             json = new String(bytes, StandardCharsets.UTF_8);
             JsonObject jsonObject = Json.parse(json).asObject();
@@ -161,6 +161,10 @@ public class MavenRepoSourceCodeFinder extends AbstractSourceCodeFinder implemen
         return results;
     }
 
+    protected EcfHttpClient newHttpClient() {
+        return new EcfHttpClient();
+    }
+
     private Collection<GAV> findArtifactsUsingMavenCentral(String sha1) throws IOException {
         Set<GAV> results = new HashSet<>();
         String json;
@@ -168,7 +172,7 @@ public class MavenRepoSourceCodeFinder extends AbstractSourceCodeFinder implemen
                 + URLEncoder.encode("1:\"" + sha1 + "\"", "UTF-8") //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
                 + "&rows=20&wt=json"; //$NON-NLS-1$
         // Use ECF for HTTP downloads with automatic proxy authentication
-        EcfHttpClient client = new EcfHttpClient();
+        EcfHttpClient client = newHttpClient();
         byte[] bytes = client.downloadToBytes(url);
         json = new String(bytes, StandardCharsets.UTF_8);
         JsonObject jsonObject = Json.parse(json).asObject();
