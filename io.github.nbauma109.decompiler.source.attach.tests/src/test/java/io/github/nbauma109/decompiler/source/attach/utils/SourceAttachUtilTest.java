@@ -11,6 +11,8 @@ package io.github.nbauma109.decompiler.source.attach.utils;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.BufferedOutputStream;
@@ -29,6 +31,7 @@ import java.util.zip.ZipOutputStream;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.Path;
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IPackageFragment;
@@ -40,6 +43,7 @@ import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSup
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.JavaProjectSetup;
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.LibrarySpec;
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport.SingleLibrarySetup;
+import io.github.nbauma109.decompiler.util.HashUtils;
 
 public class SourceAttachUtilTest {
 
@@ -249,6 +253,93 @@ public class SourceAttachUtilTest {
         List<Object> selection = new ArrayList<>();
         selection.add(new Object());
         assertFalse(SourceAttachUtil.needDownloadSource(selection));
+    }
+
+    @Test
+    public void refreshUsesExistingCachedAttachment() throws Exception {
+        CachedLibrary library = cachedLibrary();
+        SourceBindingUtil.saveSourceBindingRecord(library.source(), library.checksum(), null, library.temporary());
+
+        assertTrue(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+        assertEquals(library.temporary().getCanonicalFile(),
+                library.root().getSourceAttachmentPath().toFile().getCanonicalFile());
+        assertEquals(library.temporary().getAbsolutePath(),
+                SourceBindingUtil.getSourceFileBySha(library.checksum())[1]);
+    }
+
+    @Test
+    public void refreshRecreatesMissingTemporaryAttachment() throws Exception {
+        CachedLibrary library = cachedLibrary();
+        SourceBindingUtil.saveSourceBindingRecord(library.source(), library.checksum(), null, library.temporary());
+        Files.delete(library.temporary().toPath());
+
+        assertTrue(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+        File restored = library.root().getSourceAttachmentPath().toFile();
+        filesToDelete.add(restored);
+        assertTrue(restored.isFile());
+        assertNotEquals(library.temporary().getCanonicalFile(), restored.getCanonicalFile());
+        assertEquals(-1L, Files.mismatch(library.source().toPath(), restored.toPath()));
+        assertEquals(restored.getAbsolutePath(), SourceBindingUtil.getSourceFileBySha(library.checksum())[1]);
+    }
+
+    @Test
+    public void refreshRejectsMissingBindingAndMissingSource() throws Exception {
+        CachedLibrary library = cachedLibrary();
+        assertNull(SourceBindingUtil.getSourceFileBySha(library.checksum()));
+        assertFalse(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+
+        SourceBindingUtil.saveSourceBindingRecord(library.source(), library.checksum(), null, library.temporary());
+        Files.delete(library.source().toPath());
+
+        assertFalse(SourceAttachUtil.refreshSourceAttachStatus(library.root()));
+        assertNull(library.root().getSourceAttachmentPath());
+    }
+
+    @Test
+    public void reattachmentCopiesSourceWhenTemporaryFileIsMissing() throws Exception {
+        CachedLibrary library = cachedLibrary();
+        library.root().attachSource(Path.fromOSString(library.source().getAbsolutePath()),
+                null, null);
+        Files.delete(library.temporary().toPath());
+        String url = "https://example.invalid/" + library.checksum() + "-sources.jar";
+
+        assertTrue(SourceAttachUtil.reattchSource(library.root(), library.source(), library.temporary(), url));
+        assertEquals(library.temporary().getCanonicalFile(),
+                library.root().getSourceAttachmentPath().toFile().getCanonicalFile());
+        assertEquals(-1L, Files.mismatch(library.source().toPath(), library.temporary().toPath()));
+        assertEquals(library.source().getAbsolutePath(), SourceBindingUtil.getSourceFileByDownloadUrl(url)[0]);
+    }
+
+    @Test
+    public void reattachmentRenamesCurrentTemporaryArchive() throws Exception {
+        CachedLibrary library = cachedLibrary();
+        library.root().attachSource(Path.fromOSString(library.temporary().getAbsolutePath()),
+                null, null);
+
+        assertTrue(SourceAttachUtil.reattchSource(library.root(), library.source(), library.temporary(), null));
+        File replacement = library.root().getSourceAttachmentPath().toFile();
+        filesToDelete.add(replacement);
+        assertNotEquals(library.temporary().getCanonicalFile(), replacement.getCanonicalFile());
+        assertTrue(replacement.isFile());
+        assertFalse(library.temporary().exists());
+        assertEquals(-1L, Files.mismatch(library.source().toPath(), replacement.toPath()));
+    }
+
+    private CachedLibrary cachedLibrary() throws IOException, CoreException {
+        String id = UUID.randomUUID().toString();
+        File target = SourceAttachTestSupport.ensureTargetDir();
+        File binary = createZip(new File(target, "cached-binary-" + id + ".jar"), "fixture/Example.class", id);
+        File source = createZip(new File(target, "cached-source-" + id + ".jar"),
+                "fixture/Example.java", "package fixture; class Example {}");
+        File temporary = copyJarToTempFile(source, "cached-temporary-" + id + ".jar");
+        filesToDelete.add(binary);
+        filesToDelete.add(source);
+        JavaProjectSetup setup = SourceAttachTestSupport.createJavaProjectWithLibraries("cached-attachment-" + id,
+                projectsToDelete, new LibrarySpec(binary, null));
+        return new CachedLibrary(setup.roots().get(0), source, temporary, HashUtils.sha1Hash(binary));
+    }
+
+    private record CachedLibrary(IPackageFragmentRoot root, File source, File temporary, String checksum) {
     }
 
     private static File createZip(File dest, String entryName, String content) throws IOException {
