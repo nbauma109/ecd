@@ -44,6 +44,9 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.ui.IPackagesViewPart;
 import org.eclipse.jdt.ui.JavaUI;
+import org.eclipse.jface.action.Action;
+import org.eclipse.jface.action.MenuManager;
+import org.eclipse.jface.action.Separator;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.ITextSelection;
@@ -54,7 +57,11 @@ import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.search.ui.text.Match;
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IViewPart;
@@ -62,6 +69,8 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.IDE;
+import org.eclipse.ui.part.IShowInSource;
+import org.eclipse.ui.texteditor.IUpdate;
 import org.eclipse.ui.texteditor.ITextEditor;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
 import org.junit.After;
@@ -70,6 +79,7 @@ import org.junit.Test;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.SetupRunnable;
+import io.github.nbauma109.decompiler.actions.DecompileActionGroup;
 import io.github.nbauma109.decompiler.search.ApplicationLibrarySearchMatchPresentation;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry;
 import io.github.nbauma109.decompiler.search.BytecodeSearchEntry.Kind;
@@ -191,6 +201,96 @@ public class JavaDecompilerClassFileEditorTest {
             }
         }
         return false;
+    }
+
+    @Test
+    public void selectedNestedTypeIsExposedToShowInNavigation() throws CoreException {
+        IClassFile inner = jarRoot.getPackageFragment(TEST_PACKAGE).getClassFile(TEST_INNER_CLASS);
+        openedEditor = openDefault(getType(inner));
+        JavaDecompilerClassFileEditor editor = (JavaDecompilerClassFileEditor) openedEditor;
+        assertTrue(waitForSelectedElement(editor, TEST_INNER_TYPE));
+        DecompilerTestSupport.runOnUiThread(() -> {
+            IShowInSource showIn = editor.getAdapter(IShowInSource.class);
+            assertNotNull(showIn);
+            assertEquals(editor.getEditorInput(), showIn.getShowInContext().getInput());
+            IStructuredSelection selection = (IStructuredSelection) showIn.getShowInContext().getSelection();
+            assertEquals(editor.getSelectedElement(), selection.getFirstElement());
+            assertEquals("io.github.nbauma109.decompiler.Main", editor.collectContextMenuPreferencePages()[0]);
+            assertFalse(editor.isDirty());
+        });
+    }
+
+    @Test
+    public void externalTextSelectionIsProtectedFromOutlineNavigation() throws CoreException {
+        IPackageFragment fragment = jarRoot.getPackageFragment(TEST_PACKAGE);
+        IClassFile inner = fragment.getClassFile(TEST_INNER_CLASS);
+        openedEditor = openDefault(fragment.getClassFile(TEST_TOP_LEVEL_CLASS));
+        JavaDecompilerClassFileEditor editor = (JavaDecompilerClassFileEditor) openedEditor;
+        ITextEditor textEditor = adaptToTextEditor(editor);
+        waitForNonEmptyDocument(textEditor.getDocumentProvider().getDocument(editor.getEditorInput()));
+        DecompilerTestSupport.runOnUiThread(() -> {
+            textEditor.selectAndReveal(0, 5);
+            editor.protectExternalTextSelection();
+            editor.setSelection(getType(inner));
+            assertEquals(0, ((ITextSelection) textEditor.getSelectionProvider().getSelection()).getOffset());
+            assertEquals(5, ((ITextSelection) textEditor.getSelectionProvider().getSelection()).getLength());
+            editor.clearSelection();
+            assertEquals(0, ((ITextSelection) textEditor.getSelectionProvider().getSelection()).getLength());
+        });
+    }
+
+    @Test
+    public void editorContextMenusUpdateActionsWhenShown() throws CoreException {
+        openedEditor = openDefault(jarRoot.getPackageFragment(TEST_PACKAGE).getClassFile(TEST_TOP_LEVEL_CLASS));
+        JavaDecompilerClassFileEditor editor = (JavaDecompilerClassFileEditor) openedEditor;
+        DecompilerTestSupport.runOnUiThread(() -> {
+            MenuManager manager = new MenuManager();
+            DecompileActionGroup group = new DecompileActionGroup(editor, "test-group", true);
+            Shell shell = new Shell(Display.getDefault());
+            try {
+                manager.add(new Separator("test-group"));
+                group.fillContextMenu(manager);
+                MenuManager source = (MenuManager) manager.find("io.github.nbauma109.decompiler.source");
+                MenuManager decompiler = (MenuManager) manager.find("io.github.nbauma109.decompiler.main");
+                assertNotNull(source);
+                assertNotNull(decompiler);
+                RecordingUpdateAction action = new RecordingUpdateAction();
+                decompiler.add(action);
+                decompiler.add(new Separator());
+                Menu context = manager.createContextMenu(shell);
+                manager.updateAll(true);
+                assertNotNull(context);
+                assertNotNull(decompiler.getMenu());
+                decompiler.getMenu().notifyListeners(SWT.Show, new Event());
+                assertTrue(action.updated);
+            } finally {
+                group.dispose();
+                manager.dispose();
+                shell.dispose();
+            }
+        });
+    }
+
+    @Test
+    public void recognizesDebugLineNumberMarkers() {
+        assertFalse(JavaDecompilerClassFileEditor.isDebug(null));
+        assertFalse(JavaDecompilerClassFileEditor.isDebug("class Example {}"));
+        assertFalse(JavaDecompilerClassFileEditor.isDebug("/* ordinary comment */ class Example {}"));
+        assertTrue(JavaDecompilerClassFileEditor.isDebug("/* 12 */ class Example {}"));
+        assertTrue(JavaDecompilerClassFileEditor.isDebug("// Warning: No line numbers available in class file"));
+    }
+
+    private static final class RecordingUpdateAction extends Action implements IUpdate {
+        private boolean updated;
+
+        private RecordingUpdateAction() {
+            super("Update fixture");
+        }
+
+        @Override
+        public void update() {
+            updated = true;
+        }
     }
 
     @Test

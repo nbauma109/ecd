@@ -11,12 +11,20 @@ import com.heliosdecompiler.transformerapi.decompilers.RealignStatus;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotNull;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.Path;
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IProjectDescription;
@@ -24,6 +32,7 @@ import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
@@ -35,6 +44,8 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 
 public class BaseDecompilerSourceMapperTest {
 
@@ -122,6 +133,58 @@ public class BaseDecompilerSourceMapperTest {
         assertTrue(vineflower.isSourceLookupEligible(typeInFooBar, "com.other,"));
         assertTrue(vineflower.isSourceLookupEligible(typeInFooBar, ""));
         assertTrue(vineflower.isSourceLookupEligible(typeInFooBar, (String) null));
+    }
+
+    @Test
+    public void sourceMapperDoesNotDecompileSourceTypes() throws CoreException {
+        IType source = createType(PACKAGE_COM_EXAMPLE_FOO_BAR, "SourceOnly");
+        assertNull(vineflower.findSource(source));
+    }
+
+    @Test
+    public void sourceMapperReturnsAttachedArchiveSourceInsteadOfDecompiling() throws IOException, CoreException {
+        File directory = DecompilerTestSupport.createTargetTempDir("mapper-attached-source");
+        BundleJarProjectSetup setup = null;
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        boolean originalIgnore = preferences.getBoolean(JavaDecompilerPlugin.IGNORE_EXISTING);
+        boolean originalAttach = preferences.getBoolean(JavaDecompilerPlugin.ATTACH_SOURCE);
+        boolean originalDefault = preferences.getBoolean(JavaDecompilerPlugin.DEFAULT_EDITOR);
+        try {
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, false);
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, false);
+            preferences.setValue(JavaDecompilerPlugin.DEFAULT_EDITOR, false);
+            File fixture = DecompilerTestSupport.resolveBundleEntryAsFile(
+                    "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar");
+            File binary = new File(directory, "binary.jar");
+            Files.copy(fixture.toPath(), binary.toPath());
+            setup = DecompilerTestSupport.createJavaProjectWithJar(binary, "mapper-attached-source-project");
+            File archive = new File(directory, "sources.jar");
+            String source = "package fixture; public class Outer { public class Inner { } }";
+            try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(archive.toPath()))) {
+                output.putNextEntry(new JarEntry("fixture/Outer.java"));
+                output.write(source.getBytes(StandardCharsets.UTF_8));
+                output.closeEntry();
+            }
+            IPackageFragmentRoot root = setup.jarRoot();
+            root.attachSource(Path.fromOSString(archive.getAbsolutePath()), null, null);
+            IClassFile outer = root.getPackageFragment("fixture").getClassFile("Outer.class");
+            char[] mapped = vineflower.findSource(outer.getType());
+            assertNotNull(mapped);
+            assertEquals(source, new String(mapped));
+            assertTrue(vineflower.isAttachedSource());
+            assertEquals(source, new String(vineflower.findSource(outer.getType())));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, originalIgnore);
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, originalAttach);
+            preferences.setValue(JavaDecompilerPlugin.DEFAULT_EDITOR, originalDefault);
+            try {
+                if (setup != null && setup.project().exists()) {
+                    setup.project().delete(true, true, null);
+                }
+            } finally {
+                FileUtils.deleteQuietly(directory);
+            }
+        }
     }
 
     @Test
