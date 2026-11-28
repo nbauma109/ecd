@@ -15,6 +15,9 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
+import java.nio.file.Files;
+
 import org.eclipse.debug.core.ILaunchConfiguration;
 import org.eclipse.debug.core.model.IStackFrame;
 import org.eclipse.debug.core.sourcelookup.ISourceContainer;
@@ -28,7 +31,9 @@ import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.part.FileEditorInput;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
@@ -36,6 +41,9 @@ import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarPr
 
 @SuppressWarnings("restriction")
 public class DecompilerSourceLookupDirectorTest {
+
+    @Rule
+    public TemporaryFolder directory = new TemporaryFolder();
 
     @Test
     public void preservesRealSourceFromEachDelegateLookup() throws Exception {
@@ -113,14 +121,19 @@ public class DecompilerSourceLookupDirectorTest {
 
     @Test
     public void choosesTopLevelDecompilerInputForBinaryWithoutAttachedSource() throws Exception {
-        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithBundleJar(
-                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar",
-                "debug-lookup-editor-input-project");
+        File fixture = DecompilerTestSupport.resolveBundleEntryAsFile(
+                "io.github.nbauma109.decompiler.tests", "src/test/resources/test-with-field.jar");
+        // We use a separate archive so Eclipse cannot reuse another test's source attachment.
+        File isolatedJar = new File(directory.getRoot(), "debug-lookup.jar");
+        Files.copy(fixture.toPath(), isolatedJar.toPath());
+        BundleJarProjectSetup setup = DecompilerTestSupport.createJavaProjectWithJar(
+                isolatedJar, "debug-lookup-editor-input-project");
         try {
             IPackageFragment fragment = setup.jarRoot().getPackageFragment("fixture");
             IClassFile outer = fragment.getClassFile("Outer.class");
             IClassFile inner = fragment.getClassFile("Outer$Inner.class");
             assertTrue(inner.exists());
+            assertFalse(ClassFileResolver.hasAttachedSource(inner));
             RecordingDirector delegate = new RecordingDirector();
             DecompilerSourceLookupDirector director = new DecompilerSourceLookupDirector(delegate);
             DecompilerTestSupport.runOnUiThread(() -> {
