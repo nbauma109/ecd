@@ -53,6 +53,7 @@ public class BytecodeControlFlowTest {
                 public class FlowFixture {
                     static int count;
                     static long wide;
+                    int instance;
                     static void cleanup() {}
                     static void consume(int value) {}
                     static void finallyCleanup() {
@@ -93,6 +94,33 @@ public class BytecodeControlFlowTest {
                             case 2: cleanup(); break;
                             default: break;
                         }
+                    }
+                    void compoundInstance(int value) {
+                        instance += value;
+                    }
+                    static void consumedRead() {
+                        consume(count);
+                        count = 1;
+                    }
+                    static Runnable lambdaBody() {
+                        return () -> { cleanup(); consume(count); };
+                    }
+                    static Runnable methodReference() {
+                        return FlowFixture::cleanup;
+                    }
+                    static java.util.function.Supplier<FlowFixture> constructorReference() {
+                        return FlowFixture::new;
+                    }
+                    static void checkedCatch() {
+                        try {
+                            throw new java.io.IOException();
+                        } catch (java.io.IOException failure) {
+                            consume(1);
+                        }
+                    }
+                    static <T extends Number> java.util.List<? extends T> generic(java.util.List<? super T> values) {
+                        java.util.List<T> result = new java.util.ArrayList<>();
+                        return result;
                     }
                     static void sparse(int value) {
                         switch (value) {
@@ -177,6 +205,51 @@ public class BytecodeControlFlowTest {
     public void multidimensionalArrayRecordsElementType() throws Exception {
         List<BytecodeSearchEntry> entries = references(Kind.TYPE, "String", "arrays");
         assertTrue(entries.stream().anyMatch(entry -> "java.lang.String".equals(entry.getQualifiedName())));
+    }
+
+    @Test
+    public void instanceCompoundAssignmentIsOneReadWriteOccurrence() throws Exception {
+        assertEquals(1, occurrences(Kind.FIELD, "instance", "compoundInstance", Access.READ_WRITE));
+        assertEquals(0, occurrences(Kind.FIELD, "instance", "compoundInstance", Access.READ));
+        assertEquals(0, occurrences(Kind.FIELD, "instance", "compoundInstance", Access.WRITE));
+    }
+
+    @Test
+    public void fieldReadConsumedByMethodCallIsNotCombinedWithLaterWrite() throws Exception {
+        assertEquals(1, occurrences(Kind.FIELD, COUNT, "consumedRead", Access.READ));
+        assertEquals(1, occurrences(Kind.FIELD, COUNT, "consumedRead", Access.WRITE));
+        assertEquals(0, occurrences(Kind.FIELD, COUNT, "consumedRead", Access.READ_WRITE));
+    }
+
+    @Test
+    public void lambdaReferencesAreAttributedToTheSourceMethod() throws Exception {
+        assertEquals(1, occurrences(Kind.METHOD, CLEANUP, "lambdaBody", Access.NONE));
+        assertEquals(1, occurrences(Kind.METHOD, "consume", "lambdaBody", Access.NONE));
+        assertEquals(1, occurrences(Kind.FIELD, COUNT, "lambdaBody", Access.READ));
+    }
+
+    @Test
+    public void methodAndConstructorReferencesAreIndexed() throws Exception {
+        assertEquals(1, occurrences(Kind.METHOD, CLEANUP, "methodReference", Access.NONE));
+        assertEquals(1, occurrences(Kind.CONSTRUCTOR, "FlowFixture", "constructorReference", Access.NONE));
+    }
+
+    @Test
+    public void exceptionHandlerRecordsTypeAndConstructor() throws Exception {
+        assertTrue(references(Kind.TYPE, "IOException", "checkedCatch").stream()
+                .anyMatch(entry -> "java.io.IOException".equals(entry.getQualifiedName())));
+        assertEquals(1, occurrences(Kind.CONSTRUCTOR, "IOException", "checkedCatch", Access.NONE));
+        assertEquals(1, occurrences(Kind.METHOD, "consume", "checkedCatch", Access.NONE));
+    }
+
+    @Test
+    public void genericSignaturesAndLocalTypesAreIndexed() throws Exception {
+        assertTrue(references(Kind.TYPE, "Number", "generic").stream()
+                .anyMatch(entry -> "java.lang.Number".equals(entry.getQualifiedName())));
+        assertTrue(references(Kind.TYPE, "List", "generic").stream()
+                .anyMatch(entry -> "java.util.List".equals(entry.getQualifiedName())));
+        assertTrue(references(Kind.TYPE, "ArrayList", "generic").stream()
+                .anyMatch(entry -> "java.util.ArrayList".equals(entry.getQualifiedName())));
     }
 
     private static int occurrences(Kind kind, String name, String method, Access access) throws Exception {

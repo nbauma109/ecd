@@ -188,6 +188,83 @@ public class BaseDecompilerSourceMapperTest {
     }
 
     @Test
+    public void classDirectoryDecompilesWithRealignmentAndMetadata() throws IOException, CoreException {
+        File directory = DecompilerTestSupport.createTargetTempDir("mapper-class-directory");
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        boolean originalIgnore = preferences.getBoolean(JavaDecompilerPlugin.IGNORE_EXISTING);
+        boolean originalAttach = preferences.getBoolean(JavaDecompilerPlugin.ATTACH_SOURCE);
+        boolean originalAlign = preferences.getBoolean(JavaDecompilerPlugin.ALIGN);
+        boolean originalMetadata = preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_METADATA);
+        boolean originalLineNumbers = preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS);
+        try {
+            Files.copy(new File(HELLO_WORLD_CLASS_PATH).toPath(), new File(directory, "HelloWorld.class").toPath());
+            IPackageFragmentRoot root = DecompilerTestSupport.addJarToClasspathAndGetRoot(javaProject, directory);
+            assertFalse(root.isArchive());
+            IClassFile classFile = root.getPackageFragment("").getClassFile("HelloWorld.class");
+            assertTrue(classFile.exists());
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, true);
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, false);
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, true);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_METADATA, true);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS, false);
+            char[] result = vineflower.findSource(classFile.getType());
+            assertNotNull(result);
+            String source = new String(result);
+            assertTrue(source.contains("class HelloWorld"));
+            assertTrue(source.contains("Hello World!"));
+            assertTrue(source.contains("Parsed and realigned with jd-util"));
+            assertFalse(vineflower.isAttachedSource());
+            assertFalse(preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.IGNORE_EXISTING, originalIgnore);
+            preferences.setValue(JavaDecompilerPlugin.ATTACH_SOURCE, originalAttach);
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, originalAlign);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_METADATA, originalMetadata);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS, originalLineNumbers);
+            javaProject.setRawClasspath(new IClasspathEntry[0], null);
+            FileUtils.deleteQuietly(directory);
+        }
+    }
+
+    @Test
+    public void reportIncludesExceptionDetails() {
+        StringBuilder source = new StringBuilder("class Example {}");
+        vineflower.printDecompileReport(source, "fixture.class",
+                Collections.singletonList(new IOException("fixture read error")), RealignStatus.TURNED_OFF);
+        assertTrue(source.toString().contains("Caught exceptions:"));
+        assertTrue(source.toString().contains("java.io.IOException: fixture read error"));
+        assertTrue(source.toString().contains("Realignment is turned off."));
+    }
+
+    @Test
+    public void formatterAppliesPreferencesAndPreservesInvalidSource() {
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        boolean original = preferences.getBoolean(JavaDecompilerPlugin.USE_ECLIPSE_FORMATTER);
+        FormattingMapper mapper = new FormattingMapper();
+        try {
+            preferences.setValue(JavaDecompilerPlugin.USE_ECLIPSE_FORMATTER, false);
+            assertEquals("class Example{}", mapper.format("  class Example{}  "));
+            preferences.setValue(JavaDecompilerPlugin.USE_ECLIPSE_FORMATTER, true);
+            String formatted = mapper.format("class Example{void work(){int value=1;}}");
+            assertTrue(formatted.contains("int value = 1;"));
+            assertTrue(formatted.contains("class Example {"));
+            assertEquals("class {", mapper.format("class {"));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.USE_ECLIPSE_FORMATTER, original);
+        }
+    }
+
+    private static final class FormattingMapper extends BaseDecompilerSourceMapper {
+        private FormattingMapper() {
+            super("");
+        }
+
+        private String format(String source) {
+            return formatSource(source);
+        }
+    }
+
+    @Test
     public void testPrintDecompileReport() {
         StringBuilder source = new StringBuilder("class A {}");
         vineflower.printDecompileReport(source, "path/to/file", Collections.emptyList(), RealignStatus.PARSE_ERROR);
