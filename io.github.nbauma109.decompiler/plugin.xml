@@ -116,21 +116,16 @@
             categoryId="io.github.nbauma109.decompiler"  
             id="io.github.nbauma109.decompiler.decompile">  
       </command> 
-      <command  
-            name="Decompile"  
-            categoryId="io.github.nbauma109.decompiler"  
-            id="io.github.nbauma109.decompiler.debugMode">  
+      <command
+            name="%ToggleDebugAlignment"
+            categoryId="io.github.nbauma109.decompiler"
+            id="io.github.nbauma109.decompiler.debugMode">
       </command>
       <command  
             name="Show Source Code"  
             categoryId="io.github.nbauma109.decompiler"  
             id="io.github.nbauma109.decompiler.sourcecode">  
       </command>
-      <command  
-            name="Decompile"  
-            categoryId="io.github.nbauma109.decompiler"  
-            id="io.github.nbauma109.decompiler.decompile">  
-      </command>  
    </extension> 
    <extension
      point="org.eclipse.ui.bindings">
@@ -150,6 +145,10 @@
       <handler  
             commandId="io.github.nbauma109.decompiler.decompile"  
             class="io.github.nbauma109.decompiler.actions.DecompileHandler">  
+      </handler>
+      <handler
+            commandId="io.github.nbauma109.decompiler.debugMode"
+            class="io.github.nbauma109.decompiler.actions.ToggleDebugAlignmentHandler">
       </handler>
       <handler  
             commandId="io.github.nbauma109.decompiler.sourcecode"  

@@ -18,6 +18,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.core.runtime.IStatus;
@@ -100,6 +101,7 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
     private static JavaDecompilerPlugin plugin;
 
     private IPreferenceStore preferenceStore;
+    private final AtomicBoolean temporaryDebugAlignment = new AtomicBoolean();
 
     public static JavaDecompilerPlugin getDefault() {
         return plugin;
@@ -212,15 +214,18 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
     }
 
     public boolean isDebug() {
-        return getPreferenceStore().getBoolean(ALIGN);
+        return temporaryDebugAlignment.get() || getPreferenceStore().getBoolean(ALIGN);
+    }
+
+    public void toggleTemporaryDebugAlignment() {
+        boolean previous;
+        do {
+            previous = temporaryDebugAlignment.get();
+        } while (!temporaryDebugAlignment.compareAndSet(previous, !previous));
     }
 
     public void displayLineNumber(Boolean display) {
         getPreferenceStore().setValue(PREF_DISPLAY_LINE_NUMBERS, display);
-    }
-
-    public void setExportEncoding(String encoding) {
-        getPreferenceStore().setValue(EXPORT_ENCODING, encoding);
     }
 
     public String getExportEncoding() {

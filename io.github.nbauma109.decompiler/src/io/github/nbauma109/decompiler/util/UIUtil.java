@@ -266,39 +266,4 @@ public class UIUtil {
         }
         return false;
     }
-
-    public static boolean requestCreateBuffer() {
-        StackTraceElement[] stacks = Thread.currentThread().getStackTrace();
-        for (int i = 0; i < stacks.length && i < 12; i++) {
-            if (stacks[i].getClassName().indexOf("BinaryType") != -1 //$NON-NLS-1$
-                    && "getJavadocRange".equals(stacks[i].getMethodName())) { //$NON-NLS-1$
-                return false;
-            }
-
-            if ((stacks[i].getClassName().indexOf("JavadocHover") != -1 //$NON-NLS-1$
-                    && "getHoverInfo2".equals(stacks[i].getMethodName())) || (stacks[i].getClassName().indexOf("JavaSourceHover") != -1 //$NON-NLS-1$
-                    && "getHoverInfo".equals(stacks[i].getMethodName()))) { //$NON-NLS-1$
-                return true;
-            }
-
-            if (stacks[i].getClassName().indexOf("FindOccurrencesInFileAction") != -1 //$NON-NLS-1$
-                    && "getMember".equals(stacks[i].getMethodName())) { //$NON-NLS-1$
-                return true;
-            }
-
-            // if ( stacks[i].getClassName( ).indexOf( "HyperlinkManager" ) !=
-            // -1 //$NON-NLS-1$
-            // && stacks[i].getMethodName( ).equals( "findHyperlinks" ) )
-            // //$NON-NLS-1$
-            // return true;
-
-            // if ( stacks[i].getClassName( )
-            // .indexOf( "DefaultJavaFoldingStructureProvider" ) != -1
-            // //$NON-NLS-1$
-            // && stacks[i].getMethodName( )
-            // .equals( "computeProjectionRanges" ) ) //$NON-NLS-1$
-            // return true;
-        }
-        return false;
-    }
 }

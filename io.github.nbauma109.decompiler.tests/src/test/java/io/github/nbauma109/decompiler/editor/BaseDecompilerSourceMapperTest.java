@@ -184,6 +184,61 @@ public class BaseDecompilerSourceMapperTest {
     }
 
     @Test
+    public void testTemporaryDebugAlignmentRealignsWithoutChangingPreferences() {
+        JavaDecompilerPlugin plugin = JavaDecompilerPlugin.getDefault();
+        IPreferenceStore preferences = plugin.getPreferenceStore();
+        boolean originalAlignment = preferences.getBoolean(JavaDecompilerPlugin.ALIGN);
+        boolean originalMetadata = preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_METADATA);
+        boolean originalLineNumbers = preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS);
+        try {
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, false);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_METADATA, true);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS, false);
+            assertFalse(plugin.isDebug());
+
+            plugin.toggleTemporaryDebugAlignment();
+            try {
+                assertTrue(plugin.isDebug());
+                String source = vineflower.decompile(new File(HELLO_WORLD_CLASS_PATH));
+                assertTrue(source.contains("Parsed and realigned with jd-util"));
+                assertFalse(preferences.getBoolean(JavaDecompilerPlugin.ALIGN));
+                assertFalse(preferences.getBoolean(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS));
+            } finally {
+                plugin.toggleTemporaryDebugAlignment();
+            }
+
+            assertFalse(plugin.isDebug());
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, originalAlignment);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_METADATA, originalMetadata);
+            preferences.setValue(JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS, originalLineNumbers);
+        }
+    }
+
+    @Test
+    public void testTemporaryDebugAlignmentDoesNotDisablePersistentAlignment() {
+        JavaDecompilerPlugin plugin = JavaDecompilerPlugin.getDefault();
+        IPreferenceStore preferences = plugin.getPreferenceStore();
+        boolean originalAlignment = preferences.getBoolean(JavaDecompilerPlugin.ALIGN);
+        try {
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, true);
+            assertTrue(plugin.isDebug());
+
+            plugin.toggleTemporaryDebugAlignment();
+            try {
+                assertTrue(plugin.isDebug());
+            } finally {
+                plugin.toggleTemporaryDebugAlignment();
+            }
+
+            assertTrue(plugin.isDebug());
+            assertTrue(preferences.getBoolean(JavaDecompilerPlugin.ALIGN));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.ALIGN, originalAlignment);
+        }
+    }
+
+    @Test
     public void testDecompileParsedAndRealigned() {
         IPreferenceStore prefs = JavaDecompilerPlugin.getDefault().getPreferenceStore();
         prefs.setValue(JavaDecompilerPlugin.PREF_DISPLAY_METADATA, true);
