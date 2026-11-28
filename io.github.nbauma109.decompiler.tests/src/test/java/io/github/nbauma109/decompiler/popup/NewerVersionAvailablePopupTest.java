@@ -18,11 +18,12 @@ import java.util.List;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
-import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Link;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.Test;
+
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 
 public class NewerVersionAvailablePopupTest {
 
@@ -34,8 +35,7 @@ public class NewerVersionAvailablePopupTest {
      */
     @Test
     public void popupCreatesAllWidgetsAndDisposesCleanly() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             NewerVersionAvailablePopup popup = new NewerVersionAvailablePopup("v99.0.0"); //$NON-NLS-1$
             // create() builds the shell + contents without opening/blocking
             popup.create();
@@ -52,8 +52,7 @@ public class NewerVersionAvailablePopupTest {
      */
     @Test
     public void multiplePopupInstancesCanBeCreatedAndDisposed() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             NewerVersionAvailablePopup popup1 = new NewerVersionAvailablePopup("v1.0.0"); //$NON-NLS-1$
             NewerVersionAvailablePopup popup2 = new NewerVersionAvailablePopup("2026.5.0"); //$NON-NLS-1$
             popup1.create();
@@ -69,8 +68,7 @@ public class NewerVersionAvailablePopupTest {
 
     @Test
     public void linkHandlersCoverBrowserAndUpdateCodePaths() {
-        Display display = Display.getDefault();
-        display.syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             NewerVersionAvailablePopup popup = new NewerVersionAvailablePopup("v99.0.0");
             try {
                 popup.create();

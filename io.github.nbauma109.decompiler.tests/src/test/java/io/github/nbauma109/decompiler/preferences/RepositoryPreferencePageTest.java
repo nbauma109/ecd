@@ -26,6 +26,8 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 
 public class RepositoryPreferencePageTest {
@@ -42,7 +44,7 @@ public class RepositoryPreferencePageTest {
 
     @Test
     public void nexusFieldsLoadAndPersistSettingsWithMaskedPassword() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             NexusPreferencePage page = new NexusPreferencePage();
             try {
@@ -82,7 +84,7 @@ public class RepositoryPreferencePageTest {
 
     @Test
     public void publicRepositoryCheckboxesPersistIndependentPreferences() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             PublicRepositoriesPreferencePage page = new PublicRepositoriesPreferencePage();
             try {

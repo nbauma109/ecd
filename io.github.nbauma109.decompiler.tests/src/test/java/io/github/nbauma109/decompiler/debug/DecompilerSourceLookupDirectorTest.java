@@ -26,7 +26,6 @@ import org.eclipse.debug.ui.ISourcePresentation;
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
-import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.part.FileEditorInput;
 import org.junit.Test;
@@ -124,7 +123,7 @@ public class DecompilerSourceLookupDirectorTest {
             assertTrue(inner.exists());
             RecordingDirector delegate = new RecordingDirector();
             DecompilerSourceLookupDirector director = new DecompilerSourceLookupDirector(delegate);
-            Display.getDefault().syncExec(() -> {
+            DecompilerTestSupport.runOnUiThread(() -> {
                 assertEquals(JavaDecompilerPlugin.EDITOR_ID, director.getEditorId(null, inner));
                 IEditorInput input = director.getEditorInput(inner);
                 assertNotNull(input);

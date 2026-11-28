@@ -26,7 +26,6 @@ import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.text.TextSelection;
-import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.ISelectionListener;
 import org.eclipse.ui.ISelectionService;
 import org.eclipse.ui.menus.IContributionRoot;
@@ -140,7 +139,7 @@ public class ContributionFactoryTest {
     private Contributions export(ISelection value) {
         selection.current = value;
         AtomicReference<Contributions> result = new AtomicReference<>();
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Contributions contributions = new Contributions();
             new ExportSourceContributionFactory().createContributionItems(services, contributions);
             result.set(contributions);

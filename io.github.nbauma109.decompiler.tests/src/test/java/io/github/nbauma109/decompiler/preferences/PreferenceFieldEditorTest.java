@@ -26,13 +26,15 @@ import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+
 public class PreferenceFieldEditorTest {
 
     private static final String PREFERENCE = "choice";
 
     @Test
     public void stringChoiceLoadsStoredAndDefaultValuesAndStoresSelectedValue() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             try {
                 PreferenceStore store = new PreferenceStore();
@@ -63,7 +65,7 @@ public class PreferenceFieldEditorTest {
 
     @Test
     public void stringChoiceSelectionUpdatesValidityAndEmitsOnlyChangedValues() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             try {
                 PreferenceStore store = new PreferenceStore();
@@ -104,7 +106,7 @@ public class PreferenceFieldEditorTest {
 
     @Test
     public void removingStringChoiceKeepsKeysAndLabelsAligned() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             try {
                 PreferenceStore store = new PreferenceStore();
@@ -135,7 +137,7 @@ public class PreferenceFieldEditorTest {
 
     @Test
     public void checkboxPublishesSelectionAndStoresBooleanPreference() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             try {
                 PreferenceStore store = new PreferenceStore();

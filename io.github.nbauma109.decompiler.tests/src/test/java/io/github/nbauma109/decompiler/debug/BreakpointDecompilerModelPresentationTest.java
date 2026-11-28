@@ -22,7 +22,6 @@ import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.junit.Test;
 
@@ -38,7 +37,7 @@ public class BreakpointDecompilerModelPresentationTest {
         RecordingPresentation delegate = new RecordingPresentation();
         BreakpointDecompilerModelPresentation presentation = new BreakpointDecompilerModelPresentation(delegate);
         Object element = new Object();
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             assertEquals("ordinary", presentation.getText(element));
             assertNull(presentation.getImage(element));
             assertTrue(presentation.isLabelProperty(element, "label"));
@@ -74,7 +73,7 @@ public class BreakpointDecompilerModelPresentationTest {
             IClassFile inner = fragment.getClassFile("Outer$Inner.class");
             IClassFile outer = fragment.getClassFile("Outer.class");
             assertTrue(inner.exists());
-            Display.getDefault().syncExec(() -> {
+            DecompilerTestSupport.runOnUiThread(() -> {
                 RecordingPresentation delegate = new RecordingPresentation();
                 delegate.input = EditorUtility.getEditorInput(inner);
                 BreakpointDecompilerModelPresentation presentation = new BreakpointDecompilerModelPresentation(delegate);

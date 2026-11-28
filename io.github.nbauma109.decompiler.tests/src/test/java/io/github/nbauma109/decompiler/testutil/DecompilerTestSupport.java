@@ -11,6 +11,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IProjectDescription;
@@ -27,11 +29,27 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.launching.JavaRuntime;
+import org.eclipse.swt.widgets.Display;
 import org.osgi.framework.Bundle;
 
 public final class DecompilerTestSupport {
 
     private DecompilerTestSupport() {
+    }
+
+    public static void runOnUiThread(Runnable action) {
+        // We capture failures inside the task so the test runner receives them
+        // instead of relying on the workbench's event exception handler.
+        FutureTask<Void> task = new FutureTask<>(action, null);
+        Display.getDefault().syncExec(task);
+        try {
+            task.get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(exception);
+        } catch (ExecutionException exception) {
+            throw new AssertionError(exception.getCause());
+        }
     }
 
     public static File resolveBundleEntryAsFile(String bundleId, String entryPath) throws IOException {

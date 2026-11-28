@@ -19,13 +19,15 @@ import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
+
 import io.github.nbauma109.decompiler.editor.DecompilerType;
 
 public class SubMenuCreatorTest {
 
     @Test
     public void cascadeMenuRebuildsDecompilerEntriesWhenShown() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             SubMenuCreator creator = new SubMenuCreator();
             try {
@@ -48,7 +50,7 @@ public class SubMenuCreatorTest {
 
     @Test
     public void dropDownMenuIncludesDecompilerAndSourceActionsAndDisposesCleanly() {
-        Display.getDefault().syncExec(() -> {
+        DecompilerTestSupport.runOnUiThread(() -> {
             Shell shell = new Shell(Display.getDefault());
             SubMenuCreator creator = new SubMenuCreator();
             try {
