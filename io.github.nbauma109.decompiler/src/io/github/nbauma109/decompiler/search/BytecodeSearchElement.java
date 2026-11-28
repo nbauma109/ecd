@@ -21,11 +21,11 @@ public final class BytecodeSearchElement implements IAdaptable {
         this.entry = entry;
     }
 
-    BytecodeSearchEntry getEntry() {
+    public BytecodeSearchEntry getEntry() {
         return entry;
     }
 
-    IJavaElement getJavaElement() {
+    public IJavaElement getJavaElement() {
         return entry.getElement();
     }
 
