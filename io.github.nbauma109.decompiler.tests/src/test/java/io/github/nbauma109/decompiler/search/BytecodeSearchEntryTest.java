@@ -46,11 +46,13 @@ public class BytecodeSearchEntryTest {
         BytecodeSearchEntry first = entry("call", true, null, 1);
         BytecodeSearchEntry repeated = entry("call", true, null, 8);
 
-        assertEquals(first, first);
         assertEquals(first, repeated);
+        assertEquals(repeated, first);
         assertEquals(first.hashCode(), repeated.hashCode());
         assertNotEquals(first, null);
-        assertNotEquals(first, "call");
+        assertNotEquals(first, new BytecodeSearchEntry(Kind.FIELD, true,
+                BytecodeSearchEntry.elementReference(null, null),
+                BytecodeSearchEntry.symbolReference("call", null, null, null)));
         assertNotEquals(first, entry("other", true, null, 1));
         assertNotEquals(first, entry("call", false, null, 1));
         assertEquals(8, repeated.getOccurrenceCount());
@@ -84,11 +86,14 @@ public class BytecodeSearchEntryTest {
         assertSame(fallback, searchElement.getAdapter(IJavaElement.class));
         assertNull(searchElement.getAdapter(String.class));
         assertEquals("fixture", searchElement.toString());
-        assertEquals(searchElement, searchElement);
         assertEquals(searchElement, equal);
+        assertEquals(equal, searchElement);
         assertEquals(searchElement.hashCode(), equal.hashCode());
         assertNotEquals(searchElement, null);
-        assertNotEquals(searchElement, entry);
+        BytecodeSearchEntry differentEntry = new BytecodeSearchEntry(Kind.METHOD, false,
+                BytecodeSearchEntry.elementReference("different", null),
+                BytecodeSearchEntry.symbolReference("call", null, null, null));
+        assertNotEquals(searchElement, new BytecodeSearchElement(differentEntry));
     }
 
     @Test
