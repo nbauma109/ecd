@@ -12,6 +12,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.core.expressions.EvaluationContext;
@@ -26,6 +28,12 @@ import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.text.TextSelection;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.ISelectionListener;
 import org.eclipse.ui.ISelectionService;
 import org.eclipse.ui.menus.IContributionRoot;
@@ -34,6 +42,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.editor.DecompilerType;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport.BundleJarProjectSetup;
 
@@ -119,6 +128,30 @@ public class ContributionFactoryTest {
         Contributions contributions = new Contributions();
         new OpenClassWithContributionFactory().createContributionItems(services, contributions);
         assertTrue(contributions.items.isEmpty());
+    }
+
+    @Test
+    public void openWithMenuPopulatesActionsForEachAvailableDecompiler() {
+        selection.current = new StructuredSelection(classFile);
+        DecompilerTestSupport.runOnUiThread(() -> {
+            Contributions contributions = new Contributions();
+            new OpenClassWithContributionFactory().createContributionItems(services, contributions);
+            assertEquals(1, contributions.items.size());
+            MenuManager manager = (MenuManager) contributions.items.get(0);
+            Shell shell = new Shell(Display.getDefault());
+            try {
+                Menu menu = manager.createContextMenu(shell);
+                menu.notifyListeners(SWT.Show, new Event());
+                Set<String> labels = new HashSet<>();
+                for (MenuItem item : menu.getItems()) {
+                    labels.add(item.getText());
+                }
+                assertEquals(DecompilerType.getDecompilerTypes(), labels);
+            } finally {
+                manager.dispose();
+                shell.dispose();
+            }
+        });
     }
 
     private void assertExport(ISelection value, EvaluationResult expected) throws Exception {
