@@ -236,6 +236,13 @@
 
   <profiles>
     <profile>
+      <!-- SWTBot tests: they take over keyboard and mouse, so they only run on request and in their own workflow -->
+      <id>gui-tests</id>
+      <modules>
+        <module>io.github.nbauma109.decompiler.uitests</module>
+      </modules>
+    </profile>
+    <profile>
       <id>macos-swt</id>
       <activation>
         <os>
