@@ -9,6 +9,7 @@ package io.github.nbauma109.decompiler.search;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -26,6 +27,7 @@ import java.util.jar.JarOutputStream;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
@@ -35,20 +37,29 @@ import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 import org.eclipse.jdt.internal.corext.callhierarchy.MethodWrapper;
 import org.eclipse.jdt.internal.ui.callhierarchy.CallHierarchyViewPart;
+import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.ui.search.ElementQuerySpecification;
 import org.eclipse.jdt.ui.search.QuerySpecification;
+import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.search.ui.text.Match;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.ui.IViewPart;
+import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.actions.FindBytecodeReferencesAction;
+import io.github.nbauma109.decompiler.actions.OpenBytecodeCallHierarchyAction;
 import io.github.nbauma109.decompiler.search.BytecodeMemberLookup.Identifier;
 import io.github.nbauma109.decompiler.search.BytecodeMemberLookup.MemberRef;
 import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
@@ -71,6 +82,7 @@ public class BytecodeMemberSearchTest {
             add(output, "pkg/Base", baseClass()); //$NON-NLS-1$
             add(output, "pkg/Sub", emptyClass("pkg/Sub", "pkg/Base")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
             add(output, "pkg/User", userClass()); //$NON-NLS-1$
+            add(output, "pkg/User$Inner", innerClass()); //$NON-NLS-1$
         }
         setup = DecompilerTestSupport.createJavaProjectWithJar(jar, "bytecode-member-search-test-project"); //$NON-NLS-1$
         BytecodeSearchIndex.getDefault().stop();
@@ -120,7 +132,7 @@ public class BytecodeMemberSearchTest {
     }
 
     @Test
-    public void callHierarchyViewIsRootedOnTheBytecodeAwareWrapper() throws Exception {
+    public void callHierarchyViewIsRootedOnTheBytecodeAwareWrapper() {
         IWorkbenchWindow window = PlatformUI.getWorkbench().getWorkbenchWindows()[0];
 
         CallHierarchyViewPart view = BytecodeCallHierarchy.open(new IMember[] { baseHelp() }, window);
@@ -136,7 +148,7 @@ public class BytecodeMemberSearchTest {
     }
 
     @Test
-    public void lookupReadsMembersFromBytecodeAndResolvesThem() throws Exception {
+    public void lookupReadsMembersFromBytecodeAndResolvesThem() {
         List<MemberRef> references = BytecodeMemberLookup.find(
                 setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("User.class"), //$NON-NLS-1$ //$NON-NLS-2$
                 new Identifier(HELP, true));
@@ -164,9 +176,95 @@ public class BytecodeMemberSearchTest {
         assertNull(BytecodeMemberLookup.identifierAt("a.help", 0, 4)); //$NON-NLS-1$
     }
 
+    @Test
+    public void callHierarchyOfAFieldKeepsItsSearchMode() throws Exception {
+        IField count = baseType().getField("count"); //$NON-NLS-1$
+        MethodWrapper root = BytecodeCallHierarchy.createRoots(new IMember[] { count },
+                IJavaSearchConstants.READ_ACCESSES)[0];
+
+        MethodWrapper[] calls = inBackground(() -> root.getCalls(new NullProgressMonitor()));
+
+        assertEquals(IJavaSearchConstants.READ_ACCESSES, root.getFieldSearchMode());
+        assertEquals(1, calls.length);
+        assertEquals("useNoArgument", calls[0].getMember().getElementName()); //$NON-NLS-1$
+    }
+
+    @Test
+    public void lookupSearchesNestedClasses() {
+        List<MemberRef> references = BytecodeMemberLookup.find(
+                setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("User.class"), //$NON-NLS-1$ //$NON-NLS-2$
+                new Identifier("nested", true)); //$NON-NLS-1$
+
+        assertEquals(List.of(new MemberRef(true, "pkg/Missing", "nested", "()V")), references); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        assertTrue(BytecodeMemberLookup.find(null, new Identifier(HELP, true)).isEmpty());
+    }
+
+    @Test
+    public void lookupResolvesInheritedMembersAndLeavesUnknownOnesOut() {
+        List<MemberRef> references = List.of(new MemberRef(true, "pkg/Sub", HELP, "()V"), //$NON-NLS-1$ //$NON-NLS-2$
+                new MemberRef(false, "pkg/Sub", "count", "I"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+                new MemberRef(true, "pkg/Sub", "absent", "()V"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+                new MemberRef(true, "pkg/Missing", HELP, "()V")); //$NON-NLS-1$ //$NON-NLS-2$
+
+        IMember[] members = BytecodeMemberLookup.resolve(setup.javaProject(), references);
+
+        assertArrayEquals(new Object[] { baseHelp(), baseType().getField("count") }, members); //$NON-NLS-1$
+        assertEquals(0, BytecodeMemberLookup.resolve(null, references).length);
+    }
+
+    @Test
+    public void lookupReadsMethodHandles() {
+        Set<MemberRef> methods = new LinkedHashSet<>();
+        BytecodeMemberLookup.collect(handleClass(), new Identifier(HELP, true), methods);
+        Set<MemberRef> fields = new LinkedHashSet<>();
+        BytecodeMemberLookup.collect(handleClass(), new Identifier("count", false), fields); //$NON-NLS-1$
+
+        assertEquals(Set.of(new MemberRef(true, "pkg/Base", HELP, "()V")), methods); //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals(Set.of(new MemberRef(false, "pkg/Base", "count", "I")), fields); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    }
+
+    @Test
+    public void editorActionsFallBackToBytecodeNamesAndOpenTheHierarchy() throws Exception {
+        IWorkbenchPage page = PlatformUI.getWorkbench().getWorkbenchWindows()[0].getActivePage();
+        JavaEditor editor = (JavaEditor) page.openEditor(
+                EditorUtility.getEditorInput(
+                        setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("User.class")), //$NON-NLS-1$ //$NON-NLS-2$
+                JavaDecompilerPlugin.EDITOR_ID);
+        try {
+            String source = editor.getDocumentProvider().getDocument(editor.getEditorInput()).get();
+            int unresolved = source.indexOf("gone("); //$NON-NLS-1$
+            assertTrue(source, unresolved >= 0);
+            List<QuerySpecification> queries = new ArrayList<>();
+            FindBytecodeReferencesAction references = new FindBytecodeReferencesAction(editor) {
+                @Override
+                protected void runQuery(QuerySpecification specification) {
+                    queries.add(specification);
+                }
+            };
+
+            references.run(new TextSelection(unresolved, 0));
+
+            assertEquals(Set.of("()V"), ((MemberNameQuerySpecification) queries.get(0)).getDescriptors()); //$NON-NLS-1$
+
+            int resolved = source.indexOf(HELP + "()"); //$NON-NLS-1$
+            assertTrue(source, resolved >= 0);
+            new OpenBytecodeCallHierarchyAction(editor).run(new TextSelection(resolved, 0));
+            IViewPart hierarchy = page.findView("org.eclipse.jdt.callhierarchy.view"); //$NON-NLS-1$
+            assertNotNull(hierarchy);
+            page.hideView(hierarchy);
+
+            new FindBytecodeReferencesAction(editor).run(baseHelp());
+        } finally {
+            page.closeEditor(editor, false);
+        }
+    }
+
+    private IType baseType() {
+        return setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("Base.class").getType(); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
     private IMethod baseHelp() {
-        return setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("Base.class").getType() //$NON-NLS-1$ //$NON-NLS-2$
-                .getMethod(HELP, new String[0]);
+        return baseType().getMethod(HELP, new String[0]);
     }
 
     private IJavaSearchScope scope() {
@@ -246,6 +344,39 @@ public class BytecodeMemberSearchTest {
         method.visitVarInsn(Opcodes.ALOAD, 1);
         method.visitInsn(Opcodes.ICONST_0);
         method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "pkg/Sub", HELP, "(I)V", false); //$NON-NLS-1$ //$NON-NLS-2$
+        method.visitInsn(Opcodes.RETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        callMissingType(writer, "useMissing", "gone"); //$NON-NLS-1$ //$NON-NLS-2$
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] innerClass() {
+        ClassWriter writer = classWriter("pkg/User$Inner", "java/lang/Object"); //$NON-NLS-1$ //$NON-NLS-2$
+        callMissingType(writer, "useNested", "nested"); //$NON-NLS-1$ //$NON-NLS-2$
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void callMissingType(ClassWriter writer, String caller, String callee) {
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, caller, "()V", null, null); //$NON-NLS-1$
+        method.visitCode();
+        method.visitMethodInsn(Opcodes.INVOKESTATIC, "pkg/Missing", callee, "()V", false); //$NON-NLS-1$ //$NON-NLS-2$
+        method.visitInsn(Opcodes.RETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+    }
+
+    // Only read by the member lookup, so it does not need to be verifiable.
+    private static byte[] handleClass() {
+        ClassWriter writer = classWriter("pkg/Handles", "java/lang/Object"); //$NON-NLS-1$ //$NON-NLS-2$
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, "handles", "()V", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        method.visitCode();
+        Handle invoke = new Handle(Opcodes.H_INVOKEVIRTUAL, "pkg/Base", HELP, "()V", false); //$NON-NLS-1$ //$NON-NLS-2$
+        method.visitInvokeDynamicInsn("run", "()V", //$NON-NLS-1$ //$NON-NLS-2$
+                new Handle(Opcodes.H_INVOKESTATIC, "pkg/Base", "bootstrap", "()V", false), invoke, "constant"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+        method.visitLdcInsn(new Handle(Opcodes.H_GETFIELD, "pkg/Base", "count", "I", false)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
         method.visitInsn(Opcodes.RETURN);
         method.visitMaxs(0, 0);
         method.visitEnd();

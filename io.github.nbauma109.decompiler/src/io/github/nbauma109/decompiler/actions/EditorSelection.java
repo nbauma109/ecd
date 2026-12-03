@@ -8,7 +8,6 @@
 
 package io.github.nbauma109.decompiler.actions;
 
-import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.jdt.core.IField;
@@ -28,7 +27,7 @@ import io.github.nbauma109.decompiler.util.Logger;
 
 /** What is selected in a decompiled class file: the elements JDT resolves, or else what the bytecode tells. */
 @SuppressWarnings("restriction")
-record EditorSelection(ITypeRoot typeRoot, String source, ITextSelection selection, IJavaElement[] elements) {
+record EditorSelection(ITypeRoot typeRoot, String source, ITextSelection selection, List<IJavaElement> elements) {
 
     static EditorSelection of(JavaEditor editor, ITextSelection selection) {
         ITypeRoot typeRoot = JavaUI.getEditorInputTypeRoot(editor.getEditorInput());
@@ -42,12 +41,12 @@ record EditorSelection(ITypeRoot typeRoot, String source, ITextSelection selecti
                 Logger.debug(e);
             }
         }
-        return new EditorSelection(typeRoot, document == null ? null : document.get(), selection, elements);
+        return new EditorSelection(typeRoot, document == null ? null : document.get(), selection, List.of(elements));
     }
 
     /** The bytecode references matching the selected name, only when JDT cannot resolve the selection. */
     List<MemberRef> unresolvedReferences() {
-        if (elements.length > 0 || selection == null) {
+        if (!elements.isEmpty() || selection == null) {
             return List.of();
         }
         return BytecodeMemberLookup.find(typeRoot,
@@ -59,10 +58,10 @@ record EditorSelection(ITypeRoot typeRoot, String source, ITextSelection selecti
      * names nothing. Empty when JDT's own behaviour applies, for instance when a type is selected.
      */
     IMember[] callHierarchyMembers() {
-        if (elements.length > 0) {
-            boolean membersOnly = Arrays.stream(elements)
+        if (!elements.isEmpty()) {
+            boolean membersOnly = elements.stream()
                     .allMatch(element -> element instanceof IMethod || element instanceof IField);
-            return membersOnly ? Arrays.copyOf(elements, elements.length, IMember[].class) : new IMember[0];
+            return membersOnly ? elements.toArray(IMember[]::new) : new IMember[0];
         }
         if (typeRoot == null || selection == null) {
             return new IMember[0];

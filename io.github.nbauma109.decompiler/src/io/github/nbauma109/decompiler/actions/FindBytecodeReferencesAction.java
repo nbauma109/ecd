@@ -43,9 +43,9 @@ public class FindBytecodeReferencesAction extends FindReferencesAction {
     @Override
     public void run(ITextSelection selection) {
         EditorSelection selected = EditorSelection.of(editor, selection);
-        IJavaElement[] elements = selected.elements();
-        if (elements.length == 1 && isMember(elements[0])) {
-            run(elements[0]);
+        List<IJavaElement> elements = selected.elements();
+        if (elements.size() == 1 && isMember(elements.get(0))) {
+            run(elements.get(0));
             return;
         }
         List<MemberRef> references = selected.unresolvedReferences();
