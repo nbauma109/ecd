@@ -284,6 +284,9 @@ public class BytecodeJarIndexer {
             }
             int jarId = reg.jarId();
             if (!reg.needsIndexing()) {
+                if (monitor != null) {
+                    monitor.subTask("Loading index of " + jar.getName()); //$NON-NLS-1$
+                }
                 synchronized (lock) {
                     activeConn.commit();
                     activeConn.setAutoCommit(true);

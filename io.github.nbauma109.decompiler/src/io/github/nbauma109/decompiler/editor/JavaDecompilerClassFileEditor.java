@@ -98,6 +98,7 @@ import org.eclipse.ui.texteditor.IWorkbenchActionDefinitionIds;
 import org.eclipse.ui.texteditor.IncrementalFindAction;
 
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
+import io.github.nbauma109.decompiler.actions.BytecodeSearchActions;
 import io.github.nbauma109.decompiler.actions.DecompileActionGroup;
 import io.github.nbauma109.decompiler.util.ClassUtil;
 import io.github.nbauma109.decompiler.util.DecompileUtil;
@@ -1590,6 +1591,8 @@ public class JavaDecompilerClassFileEditor extends ClassFileEditor {
         CompositeActionGroup fContextMenuGroup = (CompositeActionGroup) ReflectionUtils.getFieldValue(this,
                 "fContextMenuGroup"); //$NON-NLS-1$
         fContextMenuGroup.addGroup(group);
+        // the search and open view groups belong to JavaEditor, unlike the context menu group above
+        BytecodeSearchActions.install(this, fActionGroups);
     }
 
     public void showSource() {
