@@ -81,6 +81,9 @@ public class DecompileUtil {
             Object info = classFile.getElementInfo();
             IBinaryType typeInfo = info instanceof IBinaryType iBinaryType ? iBinaryType : null;
             SourceMapper mapper = classFile.getSourceMapper();
+            if (mapper == null) {
+                return;
+            }
             IType type = (IType) ReflectionUtils.invokeMethod(classFile, "getOuterMostEnclosingType", //$NON-NLS-1$
                     new Class[0], new Object[0]);
             Map<?, ?> sourceRange = (Map<?, ?>) ReflectionUtils.getFieldValue(mapper, "sourceRanges"); //$NON-NLS-1$

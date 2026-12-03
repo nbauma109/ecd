@@ -45,7 +45,6 @@ import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.search.ui.text.Match;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IViewPart;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchWindow;
@@ -261,26 +260,42 @@ public class BytecodeMemberSearchTest {
     }
 
     @Test
-    public void blankSpaceInAReopenedClassFileSelectsTheEnclosingMethod() throws Exception {
+    public void declarationsAndBlankSpaceResolveInReopenedClassFiles() throws Exception {
         IWorkbenchPage page = PlatformUI.getWorkbench().getWorkbenchWindows()[0].getActivePage();
-        IEditorInput input = EditorUtility.getEditorInput(
-                setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("User.class")); //$NON-NLS-1$ //$NON-NLS-2$
-        page.closeEditor(page.openEditor(input, JavaDecompilerPlugin.EDITOR_ID), false);
-        JavaEditor editor = (JavaEditor) page.openEditor(input, JavaDecompilerPlugin.EDITOR_ID);
+        // opening, searching and closing these classes first leaves JDT without their source ranges
+        JavaEditor first = openEditor(page, "Base.class"); //$NON-NLS-1$
+        MethodWrapper root = BytecodeCallHierarchy.createRoots(new IMember[] { baseHelp() },
+                IJavaSearchConstants.REFERENCES)[0];
+        inBackground(() -> root.getCalls(new NullProgressMonitor()));
+        page.closeEditor(first, false);
+        page.closeEditor(openEditor(page, "User.class"), false); //$NON-NLS-1$
+
+        assertEquals(HELP, hierarchyMemberAt(page, "Base.class", HELP + "(", 1)); //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals("useMissing", hierarchyMemberAt(page, "User.class", "gone(", -1000)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    }
+
+    private JavaEditor openEditor(IWorkbenchPage page, String classFile) throws Exception {
+        return (JavaEditor) page.openEditor(
+                EditorUtility.getEditorInput(setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile(classFile)), //$NON-NLS-1$
+                JavaDecompilerPlugin.EDITOR_ID);
+    }
+
+    // A negative shift selects the start of the line holding the token.
+    private String hierarchyMemberAt(IWorkbenchPage page, String classFile, String token, int shift) throws Exception {
+        JavaEditor editor = openEditor(page, classFile);
         try {
             String source = editor.getDocumentProvider().getDocument(editor.getEditorInput()).get();
-            int lineStart = source.lastIndexOf('\n', source.indexOf("gone(")) + 1; //$NON-NLS-1$
+            int found = source.indexOf(token);
+            int offset = shift < 0 ? source.lastIndexOf('\n', found) + 1 : found + shift;
             List<IMember> members = new ArrayList<>();
-
             new OpenBytecodeCallHierarchyAction(editor) {
                 @Override
                 protected void openCallHierarchy(IMember[] opened) {
                     members.addAll(List.of(opened));
                 }
-            }.run(new TextSelection(lineStart, 0));
-
+            }.run(new TextSelection(offset, 0));
             assertEquals(1, members.size());
-            assertEquals("useMissing", members.get(0).getElementName()); //$NON-NLS-1$
+            return members.get(0).getElementName();
         } finally {
             page.closeEditor(editor, false);
         }
