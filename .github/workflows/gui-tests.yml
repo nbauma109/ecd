@@ -37,6 +37,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: gui-test-results
+          include-hidden-files: true
           path: |
             io.github.nbauma109.decompiler.uitests/screenshots/
             io.github.nbauma109.decompiler.uitests/target/surefire-reports/

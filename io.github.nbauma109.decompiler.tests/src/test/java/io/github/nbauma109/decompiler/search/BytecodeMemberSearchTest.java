@@ -45,6 +45,7 @@ import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.search.ui.text.Match;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IViewPart;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchWindow;
@@ -254,6 +255,32 @@ public class BytecodeMemberSearchTest {
             page.hideView(hierarchy);
 
             new FindBytecodeReferencesAction(editor).run(baseHelp());
+        } finally {
+            page.closeEditor(editor, false);
+        }
+    }
+
+    @Test
+    public void blankSpaceInAReopenedClassFileSelectsTheEnclosingMethod() throws Exception {
+        IWorkbenchPage page = PlatformUI.getWorkbench().getWorkbenchWindows()[0].getActivePage();
+        IEditorInput input = EditorUtility.getEditorInput(
+                setup.jarRoot().getPackageFragment("pkg").getOrdinaryClassFile("User.class")); //$NON-NLS-1$ //$NON-NLS-2$
+        page.closeEditor(page.openEditor(input, JavaDecompilerPlugin.EDITOR_ID), false);
+        JavaEditor editor = (JavaEditor) page.openEditor(input, JavaDecompilerPlugin.EDITOR_ID);
+        try {
+            String source = editor.getDocumentProvider().getDocument(editor.getEditorInput()).get();
+            int lineStart = source.lastIndexOf('\n', source.indexOf("gone(")) + 1; //$NON-NLS-1$
+            List<IMember> members = new ArrayList<>();
+
+            new OpenBytecodeCallHierarchyAction(editor) {
+                @Override
+                protected void openCallHierarchy(IMember[] opened) {
+                    members.addAll(List.of(opened));
+                }
+            }.run(new TextSelection(lineStart, 0));
+
+            assertEquals(1, members.size());
+            assertEquals("useMissing", members.get(0).getElementName()); //$NON-NLS-1$
         } finally {
             page.closeEditor(editor, false);
         }

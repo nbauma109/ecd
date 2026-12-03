@@ -9,13 +9,20 @@
 package io.github.nbauma109.decompiler.actions;
 
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.ITypeRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jface.text.IDocument;
@@ -71,11 +78,38 @@ record EditorSelection(ITypeRoot typeRoot, String source, ITextSelection selecti
             return BytecodeMemberLookup.resolve(typeRoot.getJavaProject(), references);
         }
         try {
-            return typeRoot.getElementAt(selection.getOffset()) instanceof IMethod method
-                    ? new IMember[] { method } : new IMember[0];
+            return enclosingMethod();
         } catch (JavaModelException e) {
             Logger.debug(e);
             return new IMember[0];
         }
+    }
+
+    // ITypeRoot.getElementAt() depends on JDT source ranges, which a reopened decompiled class file no longer has: the
+    // displayed text is parsed instead, and JDT only asked to resolve the name of the surrounding declaration.
+    private IMember[] enclosingMethod() throws JavaModelException {
+        if (source == null) {
+            return new IMember[0];
+        }
+        ASTNode node = NodeFinder.perform(parse(source), selection.getOffset(), 0);
+        while (node != null && !(node instanceof MethodDeclaration)) {
+            node = node.getParent();
+        }
+        if (node instanceof MethodDeclaration declaration) {
+            IJavaElement[] declared = typeRoot.codeSelect(declaration.getName().getStartPosition(), 0);
+            if (declared.length == 1 && declared[0] instanceof IMethod method) {
+                return new IMember[] { method };
+            }
+        }
+        return new IMember[0];
+    }
+
+    private static ASTNode parse(String source) {
+        ASTParser parser = ASTParser.newParser(AST.getJLSLatest());
+        Map<String, String> options = JavaCore.getOptions();
+        JavaCore.setComplianceOptions(JavaCore.latestSupportedJavaVersion(), options);
+        parser.setCompilerOptions(options);
+        parser.setSource(source.toCharArray());
+        return parser.createAST(null);
     }
 }

@@ -40,6 +40,7 @@ final class Workbench {
     private static final long TIMEOUT = 60_000L;
 
     final SWTWorkbenchBot bot = new SWTWorkbenchBot();
+    private String caret;
 
     void reset() {
         bot.closeAllShells();
@@ -100,6 +101,7 @@ final class Workbench {
             if (column >= 0) {
                 editor.setFocus();
                 editor.navigateTo(line, column + shift);
+                caret = editor.cursorPosition().toString();
                 return;
             }
         }
@@ -152,7 +154,10 @@ final class Workbench {
 
             @Override
             public String getFailureMessage() {
-                return "The call hierarchy is not rooted on " + expected;
+                SWTBotTreeItem[] items = Workbench.this.bot.viewById(CALL_HIERARCHY_VIEW).bot().tree().getAllItems();
+                return "The call hierarchy is not rooted on " + expected + " but on "
+                        + (items.length > 0 ? items[0].getText() : "nothing") + "; caret placed at " + caret
+                        + ", now at " + Workbench.this.bot.activeEditor().toTextEditor().cursorPosition();
             }
         }, TIMEOUT);
         return Workbench.this.bot.viewById(CALL_HIERARCHY_VIEW).bot().tree().getAllItems()[0];
