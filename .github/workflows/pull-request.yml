@@ -116,6 +116,7 @@ jobs:
       - sonar-gate
       - jitpack
       - sonar-analysis
+      - sonarcloud-issues
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -153,6 +154,7 @@ jobs:
       - sonar-gate
       - jitpack
       - sonar-analysis
+      - sonarcloud-issues
       - review-threads
     if: >-
       success() &&
