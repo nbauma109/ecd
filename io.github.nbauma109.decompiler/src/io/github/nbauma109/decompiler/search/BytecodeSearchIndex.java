@@ -65,6 +65,14 @@ public final class BytecodeSearchIndex {
             return new BytecodeSearchIndex();
         }
     };
+    // Progress labels: each one names the work actually being done, since loading an up-to-date
+    // index and building a new one take very different amounts of time.
+    static final String CHECKING_ACTIVITY = "Checking application library bytecode index"; //$NON-NLS-1$
+    static final String READING_CLASSPATHS_ACTIVITY = "Reading workspace classpaths for bytecode search"; //$NON-NLS-1$
+    static final String LOADING_ACTIVITY = "Loading existing bytecode index"; //$NON-NLS-1$
+    static final String INDEXING_ACTIVITY = "Indexing application library bytecode"; //$NON-NLS-1$
+    static final String PRUNING_ACTIVITY = "Removing obsolete bytecode index data"; //$NON-NLS-1$
+
     private static final long STARTUP_DELAY = 5000L;
     private static final long REFRESH_DELAY = 2000L;
     private static final int CLASSPATH_FLAGS = IJavaElementDelta.F_CLASSPATH_CHANGED
@@ -194,7 +202,7 @@ public final class BytecodeSearchIndex {
             refreshRequested = true;
             return;
         }
-        indexJob = Job.create("Index application library bytecode", this::refresh); //$NON-NLS-1$
+        indexJob = Job.create(CHECKING_ACTIVITY, this::refresh);
         indexJob.setPriority(Job.BUILD);
         indexJob.schedule(delay);
     }
@@ -234,9 +242,10 @@ public final class BytecodeSearchIndex {
         }
         boolean scheduleAgain;
         try {
+            announce(monitor, READING_CLASSPATHS_ACTIVITY);
             Map<RootKey, IPackageFragmentRoot> roots = collectApplicationLibraryRootsWithoutSource(monitor);
-            SubMonitor progress = SubMonitor.convert(monitor, "Index application library bytecode", //$NON-NLS-1$
-                    Math.max(roots.size(), 1));
+            SubMonitor progress = SubMonitor.convert(monitor, Math.max(roots.size(), 1));
+            announce(progress, CHECKING_ACTIVITY);
             List<JarPlan> plans = plan(roots, progress);
             progress.setWorkRemaining(totalTicks(plans));
             RebuildResult rebuilt = rebuild(plans, progress);
@@ -253,6 +262,8 @@ public final class BytecodeSearchIndex {
                     oldMap.values().stream()
                     .filter(idx -> !kept.contains(idx))
                     .forEach(JarIndex::close);
+                    announce(progress, PRUNING_ACTIVITY);
+                    progress.subTask(""); //$NON-NLS-1$
                     pruneOrphanJarRows(rebuilt.indexes());
                 } finally {
                     searchLock.writeLock().unlock();
@@ -273,6 +284,18 @@ public final class BytecodeSearchIndex {
         if (scheduleAgain) {
             scheduleRefresh();
         }
+    }
+
+    // Shows the current activity both as the job name (status line, Progress view) and as the task name.
+    private void announce(IProgressMonitor monitor, String activity) {
+        Job job;
+        synchronized (this) {
+            job = indexJob;
+        }
+        if (job != null && !activity.equals(job.getName())) {
+            job.setName(activity);
+        }
+        monitor.setTaskName(activity);
     }
 
     private RebuildResult rebuild(List<JarPlan> plans, SubMonitor subMonitor) {
@@ -308,12 +331,14 @@ public final class BytecodeSearchIndex {
             return null;
         }
         File jar = plan.jar();
-        subMonitor.subTask(jar.getName());
         if (plan.existing() != null) {
+            subMonitor.subTask("Already loaded: " + jar.getName()); //$NON-NLS-1$
             subMonitor.worked(1);
             return plan.existing();
         }
         if (plan.dbJarId() >= 0) {
+            announce(subMonitor, LOADING_ACTIVITY);
+            subMonitor.subTask("Loading index of " + jar.getName()); //$NON-NLS-1$
             subMonitor.worked(1);
             try {
                 return new JarIndex(jar, new SqliteEntryStore(activeConn, dbLock, plan.dbJarId(), false,
@@ -323,6 +348,7 @@ public final class BytecodeSearchIndex {
                 return null;
             }
         }
+        announce(subMonitor, INDEXING_ACTIVITY);
         JarIndex index = BytecodeJarIndexer.index(plan.root(), jar, plan.work(), activeConn, dbLock,
                 subMonitor.split(plan.ticks()));
         if (index != null && subMonitor.isCanceled()) {
@@ -392,7 +418,7 @@ public final class BytecodeSearchIndex {
             IPath path = key.path();
             File jar = path.toFile();
             if (monitor != null) {
-                monitor.subTask(jar.getName());
+                monitor.subTask("Checking " + jar.getName()); //$NON-NLS-1$
                 monitor.worked(1);
             }
             if (isOpenSource(jar)) {
@@ -415,6 +441,7 @@ public final class BytecodeSearchIndex {
 
     private JarPlan planNewJar(Connection activeConn, JarScanCache scans, RootKey key, IPackageFragmentRoot root,
             File jar, IProgressMonitor monitor) {
+        subTask(monitor, "Reading class list of ", jar); //$NON-NLS-1$
         BytecodeJarIndexer.JarWork work = scans.scan(jar, monitor);
         if (work == null) {
             return null;
@@ -425,6 +452,7 @@ public final class BytecodeSearchIndex {
             // computing the SHA-256. Unknown locations take the hashing path below.
             return new JarPlan(key, root, jar, null, null, dbJarId, 1);
         }
+        subTask(monitor, "Computing checksum of ", jar); //$NON-NLS-1$
         work = BytecodeJarIndexer.withContentHash(work, jar);
         if (work == null) {
             return null;
@@ -432,6 +460,12 @@ public final class BytecodeSearchIndex {
         scans.put(jar, work);
         dbJarId = findJar(activeConn, key, jar, work);
         return new JarPlan(key, root, jar, null, work, dbJarId, work.totalTicks());
+    }
+
+    private static void subTask(IProgressMonitor monitor, String activity, File jar) {
+        if (monitor != null) {
+            monitor.subTask(activity + jar.getName());
+        }
     }
 
     private boolean isOpenSource(File jar) {

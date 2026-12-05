@@ -36,6 +36,7 @@ import org.eclipse.jdt.core.ITypeParameter;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.search.IJavaSearchConstants;
+import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.ui.search.ElementQuerySpecification;
 import org.eclipse.jdt.ui.search.IMatchPresentation;
 import org.eclipse.jdt.ui.search.IQueryParticipant;
@@ -68,14 +69,33 @@ public class ApplicationLibrarySearchParticipant implements IQueryParticipant {
                 }
             }
         }
+        forEachMatch(matcher, querySpecification.getScope(), monitor,
+                entry -> reportMatches(requestor, searchResult, registeredHandles, entry));
+    }
+
+    static void forEachReference(QuerySpecification querySpecification, IProgressMonitor monitor,
+            EntryStore.EntryConsumer consumer) throws CoreException {
+        SearchMatcher matcher = SearchMatcher.create(querySpecification);
+        if (matcher != null) {
+            forEachMatch(matcher, querySpecification.getScope(), monitor, consumer);
+        }
+    }
+
+    static boolean hasDescriptor(IMethod method, String bytecodeDescriptor) {
+        SearchMatcher matcher = SearchMatcher.forElement(IJavaSearchConstants.REFERENCES, method);
+        return matcher != null && matcher.sameDescriptor(matcher.descriptor, bytecodeDescriptor);
+    }
+
+    private static void forEachMatch(SearchMatcher matcher, IJavaSearchScope scope, IProgressMonitor monitor,
+            EntryStore.EntryConsumer consumer) throws CoreException {
         BytecodeSearchIndex.getDefault().forEachEntry(matcher.kind(), matcher.name(), matcher.qualifiedName(),
                 matcher.isWildcard(), monitor, entry -> {
                     if (monitor != null && monitor.isCanceled()) {
                         throw new OperationCanceledException();
                     }
                     IJavaElement element = entry.getElement();
-                    if (element != null && querySpecification.getScope().encloses(element) && matcher.matches(entry)) {
-                        reportMatches(requestor, searchResult, registeredHandles, entry);
+                    if (element != null && scope.encloses(element) && matcher.matches(entry)) {
+                        consumer.accept(entry);
                     }
                 });
     }
@@ -157,6 +177,7 @@ public class ApplicationLibrarySearchParticipant implements IQueryParticipant {
         private final Pattern declaringTypePattern;
         private final Map<String, Boolean> syntheticConstructorParametersByOwner = new HashMap<>();
         private final Map<String, String> enclosingTypeErasures;
+        private Set<String> bytecodeDescriptors = Collections.emptySet();
 
         private SearchMatcher(int limitTo, Kind kind, TypeFilter typeFilter, SearchPattern searchPattern) {
             this(limitTo, kind, typeFilter, searchPattern, Collections.emptyMap());
@@ -186,6 +207,9 @@ public class ApplicationLibrarySearchParticipant implements IQueryParticipant {
             if (!supportsLimitTo(specification.getLimitTo())) {
                 return null;
             }
+            if (specification instanceof MemberNameQuerySpecification memberSpecification) {
+                return forMemberName(memberSpecification);
+            }
             if (specification instanceof PatternQuerySpecification patternSpecification) {
                 Kind kind = kindFor(patternSpecification.getSearchFor());
                 if (kind == null) {
@@ -195,10 +219,31 @@ public class ApplicationLibrarySearchParticipant implements IQueryParticipant {
                         typeFilterFor(patternSpecification.getSearchFor()), parsePattern(kind,
                                 patternSpecification.getPattern(), patternSpecification.isCaseSensitive()));
             }
+            if (specification instanceof MemberReferenceQuerySpecification memberSpecification) {
+                return forMemberReference(specification.getLimitTo(), memberSpecification.getElement());
+            }
             if (specification instanceof ElementQuerySpecification elementSpecification) {
                 return forElement(specification.getLimitTo(), elementSpecification.getElement());
             }
             return null;
+        }
+
+        private static SearchMatcher forMemberName(MemberNameQuerySpecification specification) {
+            Kind kind = kindFor(specification.getSearchFor());
+            String name = specification.getPattern();
+            SearchMatcher matcher = new SearchMatcher(specification.getLimitTo(), kind, TypeFilter.ALL,
+                    new SearchPattern(name, name, null, null, null, null, ParameterPattern.NONE,
+                            MatchPatterns.exact(true)));
+            matcher.bytecodeDescriptors = specification.getDescriptors();
+            return matcher;
+        }
+
+        private static SearchMatcher forMemberReference(int limitTo, IJavaElement element) {
+            SearchMatcher matcher = forElement(limitTo, element);
+            if (matcher == null || matcher.kind != Kind.METHOD && matcher.kind != Kind.FIELD) {
+                return matcher;
+            }
+            return forElement(limitTo | IJavaSearchConstants.IGNORE_DECLARING_TYPE, element);
         }
 
         private static SearchMatcher forElement(int limitTo, IJavaElement element) {
@@ -245,6 +290,7 @@ public class ApplicationLibrarySearchParticipant implements IQueryParticipant {
                     && matchesTypeCategory(entry)
                     && matchesEntryDeclaringType(entry)
                     && matchesEntryDescriptor(entry)
+                    && (bytecodeDescriptors.isEmpty() || bytecodeDescriptors.contains(entry.getDescriptor()))
                     && matchesEntryParameterTypes(entry)
                     && matchesEntryReturnType(entry)
                     && matchesEntryFieldType(entry)

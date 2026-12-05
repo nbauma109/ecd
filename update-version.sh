@@ -25,11 +25,11 @@ TYCHO_VERSION=$(grep "<tycho.version>" pom.xml | sed 's/.*<tycho.version>\(.*\)<
 mvn wrapper:wrapper -Dmaven=${M3_VERSION} --no-transfer-progress
 ./mvnw \
 	org.eclipse.tycho:tycho-versions-plugin:${TYCHO_VERSION}:set-version \
-	-DnewVersion="$VERSION" -Dtycho.mode=maven --no-transfer-progress
+	-DnewVersion="$VERSION" -Pgui-tests -Dtycho.mode=maven --no-transfer-progress
 
 ./mvnw \
 	org.eclipse.tycho:tycho-versions-plugin:${TYCHO_VERSION}:update-eclipse-metadata \
-	-DnewVersion="$VERSION" -Dtycho.mode=maven --no-transfer-progress
+	-DnewVersion="$VERSION" -Pgui-tests -Dtycho.mode=maven --no-transfer-progress
 
 BUILD_DATE=$(date +%Y%m%d)
 # Requires GNU sed (as provided by ubuntu-latest runners)

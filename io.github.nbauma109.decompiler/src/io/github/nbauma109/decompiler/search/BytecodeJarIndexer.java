@@ -242,6 +242,12 @@ public class BytecodeJarIndexer {
         return new BytecodeSearchIndex.JarIndex(jar, store);
     }
 
+    private static void reportLoading(IProgressMonitor monitor, File jar) {
+        if (monitor != null) {
+            monitor.subTask("Loading index of " + jar.getName()); //$NON-NLS-1$
+        }
+    }
+
     public static BytecodeSearchIndex.JarIndex index(IPackageFragmentRoot root, File jar, JarWork work,
             Connection conn, Object dbLock, IProgressMonitor monitor) {
         final boolean ownsConn = conn == null;
@@ -284,6 +290,7 @@ public class BytecodeJarIndexer {
             }
             int jarId = reg.jarId();
             if (!reg.needsIndexing()) {
+                reportLoading(monitor, jar);
                 synchronized (lock) {
                     activeConn.commit();
                     activeConn.setAutoCommit(true);

@@ -1,0 +1,31 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.nbauma109</groupId>
+    <artifactId>io.github.nbauma109.ecd</artifactId>
+    <version>2026.9.1</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>io.github.nbauma109.decompiler.uitests</artifactId>
+  <packaging>eclipse-test-plugin</packaging>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-surefire-plugin</artifactId>
+        <configuration>
+          <!-- SWTBot drives the workbench from outside the UI thread -->
+          <useUIThread>false</useUIThread>
+          <argLine>${swt.vmargs} -Djava.awt.headless=false -Dorg.eclipse.swtbot.search.timeout=20000 -Dorg.eclipse.swtbot.keyboard.layout=EN_US</argLine>
+          <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>

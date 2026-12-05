@@ -75,10 +75,19 @@ import org.eclipse.ui.part.IShowInSource;
 import org.eclipse.ui.texteditor.IUpdate;
 import org.eclipse.ui.texteditor.ITextEditor;
 import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
+import org.eclipse.jdt.ui.search.QuerySpecification;
+import io.github.nbauma109.decompiler.search.MemberNameQuerySpecification;
+import io.github.nbauma109.decompiler.search.MemberReferenceQuerySpecification;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.actions.FindBytecodeReferencesAction;
+import io.github.nbauma109.decompiler.actions.OpenBytecodeCallHierarchyAction;
 import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.SetupRunnable;
 import io.github.nbauma109.decompiler.actions.BaseDecompilerHandler;
@@ -522,6 +531,48 @@ public class JavaDecompilerClassFileEditorTest {
         assertTrue(contents.contains(KEYWORD_CLASS));
         assertFalse(openedEditor.getTitle().contains(" [" + DECOMPILER_FERNFLOWER + "]")); //$NON-NLS-1$ //$NON-NLS-2$
         assertSame(JavaDecompilerPlugin.getDecompilerImage(DECOMPILER_FERNFLOWER), openedEditor.getTitleImage());
+    }
+
+    @Test
+    public void testDecompilerEditorUsesBytecodeReferenceAndCallHierarchyActions()
+            throws IOException, CoreException {
+        ClassInJar classInJar = findPreferredClass(jarFileOnDisk).orElseThrow(
+                () -> new IllegalStateException(NO_CLASS_ENTRY_FOUND));
+        IClassFile classFile = jarRoot.getPackageFragment(classInJar.packageName())
+                .getClassFile(classInJar.classFileName());
+
+        openedEditor = openDefault(classFile);
+        ITextEditor textEditor = adaptToTextEditor(openedEditor);
+
+        assertTrue(textEditor.getAction("SearchReferencesInWorkspace") instanceof FindBytecodeReferencesAction); //$NON-NLS-1$
+        assertTrue(textEditor.getAction("OpenCallHierarchy") instanceof OpenBytecodeCallHierarchyAction); //$NON-NLS-1$
+
+        String contents = waitForNonEmptyDocument(
+                textEditor.getDocumentProvider().getDocument(textEditor.getEditorInput()));
+        Matcher call = Pattern.compile("\\.(println)\\(").matcher(contents); //$NON-NLS-1$
+        assertTrue(contents, call.find());
+        ITextSelection selection = new TextSelection(call.start(1), 0);
+        List<QuerySpecification> queries = new ArrayList<>();
+        List<IMember> hierarchyInputs = new ArrayList<>();
+        runInUiThread(() -> {
+            new FindBytecodeReferencesAction((JavaEditor) textEditor) {
+                @Override
+                protected void runQuery(QuerySpecification specification) {
+                    queries.add(specification);
+                }
+            }.run(selection);
+            new OpenBytecodeCallHierarchyAction((JavaEditor) textEditor) {
+                @Override
+                protected void openCallHierarchy(IMember[] members) {
+                    hierarchyInputs.addAll(List.of(members));
+                }
+            }.run(selection);
+        });
+
+        assertEquals(1, queries.size());
+        assertTrue(queries.get(0) instanceof MemberReferenceQuerySpecification
+                || queries.get(0) instanceof MemberNameQuerySpecification);
+        assertTrue(hierarchyInputs.stream().anyMatch(member -> "println".equals(member.getElementName()))); //$NON-NLS-1$
     }
 
     @Test
