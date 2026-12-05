@@ -3,8 +3,8 @@ on:
   push:
     branches:
       - master
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_call:
+  workflow_dispatch:
 jobs:
   build:
     name: Build and analyze
@@ -31,8 +31,12 @@ jobs:
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build and analyze
-        if: github.actor != 'dependabot[bot]'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
-        run: mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::SONAR_TOKEN must be available to this workflow, including as a Dependabot secret for Dependabot pull requests."
+            exit 1
+          fi
+          mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
