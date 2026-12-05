@@ -8,6 +8,10 @@ on:
 jobs:
   build:
     name: Build and analyze
+    # Dependabot pull requests and branches are not analysed.
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,7 +40,7 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "::error::SONAR_TOKEN must be available to this workflow, including as a Dependabot secret for Dependabot pull requests."
+            echo "::error::SONAR_TOKEN must be available to this workflow."
             exit 1
           fi
           mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
