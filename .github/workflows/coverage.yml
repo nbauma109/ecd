@@ -83,6 +83,14 @@ jobs:
             Write-Warning 'No production source files were found in the JaCoCo reports.'
           }
 
+      - name: Preserve aggregate JaCoCo XML
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-xml
+          path: target/site/jacoco-aggregate/jacoco.xml
+          if-no-files-found: error
+          overwrite: true
+
       - name: Upload coverage to Codecov
         # Codecov reports nothing on Dependabot pull requests and branches.
         if: >-
