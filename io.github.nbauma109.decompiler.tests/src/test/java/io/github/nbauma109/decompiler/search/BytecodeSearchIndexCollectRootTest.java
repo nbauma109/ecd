@@ -1,0 +1,97 @@
+/*******************************************************************************
+ * © 2026 Nicolas Baumann (@nbauma109)
+ * All rights reserved. This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v1.0
+ * which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-v10.html
+ *******************************************************************************/
+package io.github.nbauma109.decompiler.search;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.Path;
+import org.eclipse.jdt.core.IPackageFragmentRoot;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+/**
+ * A library is indexed only if no source is attached to it: whether one is, at the time the integration tests
+ * collect the roots of the workspace, depends on the source attachment which runs in the background, so the
+ * two cases are driven here with a root of which the answer is fixed.
+ */
+public class BytecodeSearchIndexCollectRootTest {
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void libraryWithoutSourceIsACandidate() throws Exception {
+        IPackageFragmentRoot root = binaryArchive(folder.newFile("lib.jar"), null);
+
+        Map<?, IPackageFragmentRoot> candidates = collect(root);
+
+        assertEquals(1, candidates.size());
+        assertSame(root, candidates.values().iterator().next());
+    }
+
+    @Test
+    public void libraryWithSourceIsNotACandidate() throws Exception {
+        IPackageFragmentRoot root = binaryArchive(folder.newFile("lib-with-source.jar"), new Path("/sources/lib-sources.jar"));
+
+        Map<?, IPackageFragmentRoot> candidates = collect(root);
+
+        assertTrue("a library which has its source needs no indexing of its bytecode", candidates.isEmpty());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<?, IPackageFragmentRoot> collect(IPackageFragmentRoot root) throws Exception {
+        Method collectRoot = BytecodeSearchIndex.class.getDeclaredMethod("collectRoot", IPackageFragmentRoot.class, Map.class);
+        collectRoot.setAccessible(true);
+        Map<Object, IPackageFragmentRoot> candidates = new LinkedHashMap<>();
+        collectRoot.invoke(null, root, candidates);
+        return candidates;
+    }
+
+    /** A root of a binary archive, outside of any JRE container, whose source attachment is the given path. */
+    private static IPackageFragmentRoot binaryArchive(File archive, IPath sourceAttachment) throws IOException {
+        IPath archivePath = new Path(archive.getCanonicalPath());
+        return (IPackageFragmentRoot) Proxy.newProxyInstance(IPackageFragmentRoot.class.getClassLoader(),
+                new Class<?>[] { IPackageFragmentRoot.class }, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                    case "getKind":
+                        return IPackageFragmentRoot.K_BINARY;
+                    case "isArchive":
+                        return true;
+                    case "getPath":
+                        return archivePath;
+                    case "getSourceAttachmentPath":
+                        return sourceAttachment;
+                    case "getHandleIdentifier":
+                        return "=project/" + archive.getName();
+                    case "getResource":
+                    case "getRawClasspathEntry":
+                    case "getResolvedClasspathEntry":
+                        return null; // not a workspace resource, and no classpath container such as the JRE
+                    case "equals":
+                        return proxy == args[0];
+                    case "hashCode":
+                        return System.identityHashCode(proxy);
+                    case "toString":
+                        return "root of " + archive.getName();
+                    default:
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+    }
+}
