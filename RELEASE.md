@@ -16,7 +16,7 @@ If only part of the signing configuration is present, the workflow fails fast.
 
 Configure these GitHub repository secrets:
 
-1. `PAT_TOKEN`: personal access token used by `update-pull-requests.yml` and `update-eclipse-p2.yml`, so that what they push or open starts the checks of the pull request.  The release workflow does not need it: it makes the release with the token of the workflow and dispatches the workflows which follow it (a dispatch made with that token starts them, but a release does not).
+1. `PAT_TOKEN`: personal access token used by `update-pull-requests.yml`, `update-eclipse-p2.yml` and `merge.yml`, so that what they push or open starts the checks of the pull request, and so that the pull requests which change workflows can be merged.  The release workflow does not need it: it makes the release with the token of the workflow and dispatches the workflows which follow it (a dispatch made with that token starts them, but a release does not).
 2. `ECD_SIGNING_KEYSTORE_BASE64`: Base64-encoded contents of the keystore file.
 3. `ECD_SIGNING_STORETYPE`: `PKCS12`.
 4. `ECD_SIGNING_ALIAS`: Alias of the signing key inside the keystore.
