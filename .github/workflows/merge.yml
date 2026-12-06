@@ -129,7 +129,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for workflow in coverage.yml build.yml jitpack.yml; do
+          for workflow in coverage.yml build.yml jitpack.yml update-pull-requests.yml; do
             gh workflow run "${workflow}" --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}"
           done
 
