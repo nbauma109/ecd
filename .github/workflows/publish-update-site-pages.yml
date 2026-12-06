@@ -3,6 +3,8 @@ name: Publish update site to GitHub Pages
 on:
   release:
     types: [published]
+  # Dispatched by release.yml: a release made with the token of a workflow starts no release event.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +17,7 @@ concurrency:
 
 jobs:
   build-pages-content:
-    if: ${{ github.event.release.prerelease == false }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false }}
     runs-on: ubuntu-latest
     steps:
       - name: Build Pages content from latest release assets

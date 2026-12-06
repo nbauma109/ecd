@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to dispatch the workflows which follow a release
 
 jobs:
   tagged-release:
@@ -103,7 +104,18 @@ jobs:
     - name: Create release
       uses: "nbauma109/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1"
       with:
-        repo_token: "${{ secrets.PAT_TOKEN }}"
+        repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
         files: |
           io.github.nbauma109.decompiler.repository/target/enhanced-class-decompiler-*.zip
+
+    # A release made with the token of a workflow starts no workflow, but a dispatch made with it does.
+    - name: Start the workflows which follow a release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        gh workflow run publish-update-site-pages.yml --repo "${{ github.repository }}"
+        gh workflow run update-marketplace.yml --repo "${{ github.repository }}" -f version="${TAG}"
+        gh workflow run crosspost.yml --repo "${{ github.repository }}" -f tag="${TAG}"
+        gh workflow run rewrite-release-notes.yml --repo "${{ github.repository }}"
