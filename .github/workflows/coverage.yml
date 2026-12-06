@@ -89,6 +89,7 @@ jobs:
           name: jacoco-xml
           path: target/site/jacoco-aggregate/jacoco.xml
           if-no-files-found: error
+          overwrite: true
 
       - name: Upload coverage to Codecov
         # Codecov reports nothing on Dependabot pull requests and branches.
