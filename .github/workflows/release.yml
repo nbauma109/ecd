@@ -100,9 +100,9 @@ jobs:
 
         mvn "${args[@]}"
 
-    # The fork of marvinpinto/action-automatic-releases, identical to its "latest" tag, pinned to a commit
+    # The fork of marvinpinto/action-automatic-releases, rewritten in bash, which also formats the release notes
     - name: Create release
-      uses: "nbauma109/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1"
+      uses: "nbauma109/action-automatic-releases@v1"
       with:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"
         prerelease: false
@@ -118,4 +118,3 @@ jobs:
         gh workflow run publish-update-site-pages.yml --repo "${{ github.repository }}"
         gh workflow run update-marketplace.yml --repo "${{ github.repository }}" -f version="${TAG}"
         gh workflow run crosspost.yml --repo "${{ github.repository }}" -f tag="${TAG}"
-        gh workflow run rewrite-release-notes.yml --repo "${{ github.repository }}"
