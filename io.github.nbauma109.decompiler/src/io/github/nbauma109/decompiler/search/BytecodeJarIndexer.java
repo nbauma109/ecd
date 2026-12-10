@@ -422,6 +422,10 @@ public class BytecodeJarIndexer {
             Map<String, String> strings, Map<String, TypeCategory> typeCategoryCache) throws IOException {
         ClassReader reader = new ClassReader(input);
         ClassIndex classIndex = new ClassIndex(root, writer, strings, typeCategoryCache);
+        // The InnerClasses attribute is visited after the supertypes, the permitted subclasses, the annotations
+        // and the module of a class, whose nested types need it: read it first.
+        reader.accept(classIndex.innerClassCollector(),
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         reader.accept(classIndex.visitor, ClassReader.SKIP_FRAMES);
 
         if (classIndex.type == null && classIndex.moduleElement == null) {
@@ -429,7 +433,6 @@ public class BytecodeJarIndexer {
         }
 
         classIndex.indexDescriptors();
-        classIndex.indexEnclosingTypeReferences();
         classIndex.flush();
     }
 
@@ -448,7 +451,6 @@ public class BytecodeJarIndexer {
         private final Map<IJavaElement, List<MemberReference>> constructorReferencesByElement = new HashMap<>();
         private final Map<IJavaElement, List<MemberReference>> fieldReferencesByElement = new HashMap<>();
         private final Map<String, NestedTypeName> nestedTypeNames = new HashMap<>();
-        private final List<PendingTypeReference> pendingEnclosingTypeReferences = new ArrayList<>();
         private final Map<LambdaMethodKey, IJavaElement> lambdaBodyOwners = new HashMap<>();
         private final Set<String> moduleReferences = new HashSet<>();
         private final SignatureIndexer signatureIndexer = new SignatureIndexer();
@@ -474,15 +476,24 @@ public class BytecodeJarIndexer {
             }
         }
 
-        /**
-         * Indexes the outer types of the referenced nested types. This waits until the whole class has been read,
-         * as ASM visits the {@code InnerClasses} attribute after the supertypes, the permitted subclasses, the
-         * annotations and the module of the class.
-         */
-        private void indexEnclosingTypeReferences() {
-            for (PendingTypeReference reference : pendingEnclosingTypeReferences) {
-                addEnclosingTypeReferences(reference.internalName(), reference.element());
+        private ClassVisitor innerClassCollector() {
+            return new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visitInnerClass(String name, String outerName, String innerName, int access) {
+                    // A malformed class may declare types which enclose each other: they have no outer type.
+                    if (outerName != null && innerName != null && !isEnclosedBy(outerName, name)) {
+                        nestedTypeNames.put(name, new NestedTypeName(outerName, innerName, access));
+                    }
+                }
+            };
+        }
+
+        private boolean isEnclosedBy(String internalName, String outerName) {
+            if (internalName.equals(outerName)) {
+                return true;
             }
+            NestedTypeName nestedType = nestedTypeNames.get(internalName);
+            return nestedType != null && isEnclosedBy(nestedType.outerName(), outerName);
         }
 
         private void flush() {
@@ -561,7 +572,7 @@ public class BytecodeJarIndexer {
                 addDescriptorReferences(internalName);
             } else {
                 typeReferences.add(internalName);
-                pendingEnclosingTypeReferences.add(new PendingTypeReference(internalName, null));
+                addEnclosingTypeReferences(internalName, null);
             }
         }
 
@@ -577,7 +588,7 @@ public class BytecodeJarIndexer {
                 addDescriptorReferences(internalName, element);
             } else {
                 typeReferencesByElement.computeIfAbsent(element, key -> new ArrayList<>()).add(internalName);
-                pendingEnclosingTypeReferences.add(new PendingTypeReference(internalName, element));
+                addEnclosingTypeReferences(internalName, element);
             }
         }
 
@@ -1025,13 +1036,6 @@ public class BytecodeJarIndexer {
             @Override
             public void visitPermittedSubclass(String permittedSubclass) {
                 addTypeReference(permittedSubclass);
-            }
-
-            @Override
-            public void visitInnerClass(String name, String outerName, String innerName, int access) {
-                if (outerName != null && innerName != null) {
-                    nestedTypeNames.put(name, new NestedTypeName(outerName, innerName, access));
-                }
             }
 
             @Override
@@ -1919,9 +1923,6 @@ public class BytecodeJarIndexer {
     }
 
     private record NestedTypeName(String outerName, String innerName, int access) {
-    }
-
-    private record PendingTypeReference(String internalName, IJavaElement element) {
     }
 
     private record LambdaMethodKey(String name, String descriptor) {

@@ -301,6 +301,37 @@ public class BytecodeJarIndexerTest {
         }
     }
 
+    @Test
+    public void typesWhichEncloseEachOtherDoNotAbortTheIndexing() throws Exception {
+        File tempDir = DecompilerTestSupport.createTargetTempDir("bytecode-jar-indexer-cyclic-nesting"); //$NON-NLS-1$
+        File jar = new File(tempDir, "cyclic-nesting.jar"); //$NON-NLS-1$
+        DecompilerTestSupport.BundleJarProjectSetup setup = null;
+        try {
+            ClassWriter writer = new ClassWriter(0);
+            writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "pkg/Subject", null, "pkg/First", null); //$NON-NLS-1$ //$NON-NLS-2$
+            writer.visitInnerClass("pkg/First", "pkg/Second", "First", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+            writer.visitInnerClass("pkg/Second", "pkg/First", "Second", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+            writer.visitEnd();
+            try (JarOutputStream output = new JarOutputStream(new FileOutputStream(jar))) {
+                addClass(output, "pkg/Subject.class", writer.toByteArray()); //$NON-NLS-1$
+            }
+            setup = DecompilerTestSupport.createJavaProjectWithJar(jar,
+                    "bytecode-jar-indexer-cyclic-nesting-test-project"); //$NON-NLS-1$
+
+            try (Connection conn = openTestDatabase()) {
+                BytecodeSearchIndex.JarIndex index = BytecodeJarIndexer.index(setup.jarRoot(), jar,
+                        BytecodeJarIndexer.plan(jar), conn, new Object(), new NullProgressMonitor());
+                assertNotNull(index);
+                assertEquals(1, nonDeclarationTypeEntries(index, "First", "pkg.Second.First").size()); //$NON-NLS-1$ //$NON-NLS-2$
+            }
+        } finally {
+            if (setup != null) {
+                setup.project().delete(true, true, new NullProgressMonitor());
+            }
+            org.apache.commons.io.FileUtils.deleteQuietly(tempDir);
+        }
+    }
+
     /**
      * A class without a generic signature whose superclass, interface, permitted subclass and annotation
      * value are all nested types: ASM visits each of them before the {@code InnerClasses} entries.
