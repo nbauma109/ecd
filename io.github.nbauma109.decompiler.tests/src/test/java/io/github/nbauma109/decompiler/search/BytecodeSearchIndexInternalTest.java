@@ -8,14 +8,21 @@
 package io.github.nbauma109.decompiler.search;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.junit.Test;
 
 import io.github.nbauma109.decompiler.search.HeapEntryStore.EntryColumns;
 import io.github.nbauma109.decompiler.search.HeapEntryStore.StringTables;
+import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 
 /**
  * Tests the equals / hashCode / toString contracts on the public nested record
@@ -135,5 +142,25 @@ public class BytecodeSearchIndexInternalTest {
         assertTrue("toString must include 'descriptorIds'", s.contains("descriptorIds")); //$NON-NLS-1$ //$NON-NLS-2$
         assertTrue("toString must include 'typeCategoryIds'", s.contains("typeCategoryIds")); //$NON-NLS-1$ //$NON-NLS-2$
         assertTrue("toString must include 'occurrenceCounts'", s.contains("occurrenceCounts")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
+    @Test
+    public void databaseFileLeavesOutTheIndexOfOlderVersions() throws Exception {
+        File tempDir = DecompilerTestSupport.createTargetTempDir("bytecode-search-index-database"); //$NON-NLS-1$
+        try {
+            Path dir = tempDir.toPath();
+            Path obsolete = Files.createFile(dir.resolve("search-index.db")); //$NON-NLS-1$
+            Path obsoleteLog = Files.createFile(dir.resolve("search-index.db-wal")); //$NON-NLS-1$
+            Method databaseFile = BytecodeSearchIndex.class.getDeclaredMethod("databaseFile", Path.class); //$NON-NLS-1$
+            databaseFile.setAccessible(true);
+
+            Path database = (Path) databaseFile.invoke(null, dir);
+
+            assertNotEquals(obsolete, database);
+            assertFalse(Files.exists(obsolete));
+            assertFalse(Files.exists(obsoleteLog));
+        } finally {
+            org.apache.commons.io.FileUtils.deleteQuietly(tempDir);
+        }
     }
 }
