@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ListIterator;
@@ -439,6 +440,7 @@ public class BytecodeJarIndexer {
         private final Map<String, String> strings;
         private final Map<String, TypeCategory> typeCategoryCache;
         private final Map<String, String> elementHandles = new HashMap<>();
+        private final Map<IJavaElement, String> elementHandlesByElement = new IdentityHashMap<>();
         private final Map<String, IJavaElement> anonymousElementFallbacks = new HashMap<>();
         private final List<String> typeReferences = new ArrayList<>();
         private final Set<String> descriptorSet = new HashSet<>();
@@ -602,22 +604,32 @@ public class BytecodeJarIndexer {
             if (StringUtils.isBlank(descriptor)) {
                 return;
             }
-            try {
-                addJvmDescriptorReferences(descriptor, element);
-            } catch (IllegalArgumentException e) {
+            if (!isGenericSignature(descriptor)) {
                 try {
-                    addGenericSignatureReferences(descriptor, element);
-                } catch (IllegalArgumentException signatureFailure) {
-                    JavaDecompilerPlugin.logError(signatureFailure, "Failed to parse bytecode signature"); //$NON-NLS-1$
+                    addJvmDescriptorReferences(descriptor, element);
+                    return;
+                } catch (IllegalArgumentException e) {
+                    // not a JVM descriptor: parse it as a generic signature
                 }
+            }
+            try {
+                addGenericSignatureReferences(descriptor, element);
+            } catch (IllegalArgumentException signatureFailure) {
+                JavaDecompilerPlugin.logError(signatureFailure, "Failed to parse bytecode signature"); //$NON-NLS-1$
             }
         }
 
+        /**
+         * Tells without an exception whether the descriptor is a generic signature, which most signatures
+         * of a library are: throwing an exception for each of them was the main cost of indexing their
+         * descriptors.
+         */
+        private static boolean isGenericSignature(String descriptor) {
+            char first = descriptor.charAt(0);
+            return first == 'T' || first == '+' || first == '-' || first == '*' || descriptor.indexOf('<') >= 0;
+        }
+
         private void addJvmDescriptorReferences(String descriptor, IJavaElement element) {
-            if (descriptor.indexOf('<') >= 0 || descriptor.charAt(0) == 'T' || descriptor.charAt(0) == '+'
-                    || descriptor.charAt(0) == '-' || descriptor.charAt(0) == '*') {
-                throw new IllegalArgumentException(descriptor);
-            }
             if (descriptor.charAt(0) == '(') {
                 for (Type argumentType : Type.getArgumentTypes(descriptor)) {
                     addTypeReference(argumentType, element);
@@ -924,8 +936,19 @@ public class BytecodeJarIndexer {
             if (element == null) {
                 return null;
             }
+            // The handle of an element is built again from all its ancestors, the path of the JAR included, at
+            // each call: compute it once for an element, which is the same instance for all its references.
+            String cached = elementHandlesByElement.get(element);
+            if (cached != null) {
+                return cached;
+            }
             String handle = element.getHandleIdentifier();
-            return handle == null ? null : elementHandles.computeIfAbsent(handle, key -> key);
+            if (handle == null) {
+                return null;
+            }
+            handle = elementHandles.computeIfAbsent(handle, key -> key);
+            elementHandlesByElement.put(element, handle);
+            return handle;
         }
 
         private IJavaElement anonymousElementFallback(String elementHandle, IJavaElement element) {
