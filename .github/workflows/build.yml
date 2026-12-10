@@ -1,4 +1,8 @@
 name: SonarQube
+
+# The analysis is made by this workflow because the automatic analysis of SonarQube Cloud does not
+# support this project: it ignored the Java code. Reported at
+# https://community.sonarsource.com/t/multi-module-eclipse-plugin-project-not-fully-discovered-by-sonarcloud/180287
 on:
   push:
     branches:
