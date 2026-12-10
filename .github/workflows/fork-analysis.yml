@@ -113,7 +113,7 @@ jobs:
               --arg jdk "${JAVA_HOME}" \
               --arg libraries "${RUNNER_TEMP}/analysis/libs/*.jar" \
               --arg binaries "${modules}/${decompiler}/target/classes,${modules}/${decompiler}.source.attach/target/classes" \
-              --arg testBinaries "${modules}/${decompiler}.tests/target/test-classes,${modules}/${decompiler}.source.attach.tests/target/test-classes" \
+              --arg testBinaries "${modules}/${decompiler}.tests/target/classes,${modules}/${decompiler}.source.attach.tests/target/classes" \
               '{
                 "sonar.organization": $organization,
                 "sonar.projectKey": $projectKey,

@@ -44,7 +44,7 @@ jobs:
           shopt -s nullglob
 
           mkdir -p analysis/libs
-          for directory in */target/classes */target/test-classes; do
+          for directory in */target/classes; do
             mkdir -p "analysis/modules/${directory}"
             cp -R "${directory}/." "analysis/modules/${directory}/"
           done
