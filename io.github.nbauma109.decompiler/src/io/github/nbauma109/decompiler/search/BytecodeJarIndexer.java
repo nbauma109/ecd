@@ -411,7 +411,8 @@ public class BytecodeJarIndexer {
      * of a library are: throwing an exception for each of them was the main cost of indexing their
      * descriptors. A generic signature has type arguments or type parameters, or a type variable at the
      * place of a type, e.g. {@code (TT;)V}; the names of the classes are skipped, as they may contain
-     * these characters.
+     * these characters. The throws clause is not looked at: its types are indexed from the exceptions of
+     * the method, and parsing it as a generic signature would index them a second time.
      */
     public static boolean isGenericSignature(String descriptor) {
         if (descriptor.indexOf('<') >= 0) {
@@ -421,6 +422,8 @@ public class BytecodeJarIndexer {
             switch (descriptor.charAt(i)) {
                 case 'T', '+', '-', '*':
                     return true;
+                case '^':
+                    return false;
                 case 'L':
                     i = descriptor.indexOf(';', i);
                     if (i < 0) {

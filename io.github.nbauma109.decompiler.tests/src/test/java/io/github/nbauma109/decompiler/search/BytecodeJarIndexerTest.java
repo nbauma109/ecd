@@ -55,12 +55,13 @@ public class BytecodeJarIndexerTest {
         assertFalse(BytecodeJarIndexer.isGenericSignature("[Ljava/util/TreeMap;")); //$NON-NLS-1$
         assertFalse(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/Thread;I[J)Ljava/lang/Throwable;")); //$NON-NLS-1$
         assertFalse(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/String")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("()V^TX;")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("()V^Ljava/io/IOException;^TE;")); //$NON-NLS-1$
 
         assertTrue(BytecodeJarIndexer.isGenericSignature("TT;")); //$NON-NLS-1$
         assertTrue(BytecodeJarIndexer.isGenericSignature("(TT;)V")); //$NON-NLS-1$
         assertTrue(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/Thread;)TT;")); //$NON-NLS-1$
         assertTrue(BytecodeJarIndexer.isGenericSignature("[TE;")); //$NON-NLS-1$
-        assertTrue(BytecodeJarIndexer.isGenericSignature("()V^TX;")); //$NON-NLS-1$
         assertTrue(BytecodeJarIndexer.isGenericSignature("Ljava/util/List<Ljava/lang/String;>;")); //$NON-NLS-1$
         assertTrue(BytecodeJarIndexer.isGenericSignature("<T:Ljava/lang/Object;>(TT;)V")); //$NON-NLS-1$
     }
