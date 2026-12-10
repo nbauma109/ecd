@@ -413,7 +413,7 @@ public class BytecodeJarIndexer {
      * place of a type, e.g. {@code (TT;)V}; the names of the classes are skipped, as they may contain
      * these characters.
      */
-    static boolean isGenericSignature(String descriptor) {
+    public static boolean isGenericSignature(String descriptor) {
         if (descriptor.indexOf('<') >= 0) {
             return true;
         }
