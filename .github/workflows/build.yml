@@ -50,4 +50,4 @@ jobs:
             echo "::error::SONAR_TOKEN must be available to this workflow."
             exit 1
           fi
-          mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
+          mvn -B -Pgui-tests -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}

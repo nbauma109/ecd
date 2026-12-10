@@ -113,7 +113,7 @@ jobs:
               --arg jdk "${JAVA_HOME}" \
               --arg libraries "${RUNNER_TEMP}/analysis/libs/*.jar" \
               --arg binaries "${modules}/${decompiler}/target/classes,${modules}/${decompiler}.source.attach/target/classes" \
-              --arg testBinaries "${modules}/${decompiler}.tests/target/classes,${modules}/${decompiler}.source.attach.tests/target/classes" \
+              --arg testBinaries "${modules}/${decompiler}.tests/target/classes,${modules}/${decompiler}.source.attach.tests/target/classes,${modules}/${decompiler}.uitests/target/classes" \
               '{
                 "sonar.organization": $organization,
                 "sonar.projectKey": $projectKey,
@@ -123,10 +123,9 @@ jobs:
                 "sonar.scm.revision": $sha,
                 "sonar.sourceEncoding": "UTF-8",
                 "sonar.sources": ".",
-                "sonar.exclusions": "**/target/**,**/src/test/**,io.github.nbauma109.decompiler.uitests/**",
+                "sonar.exclusions": "**/target/**,**/src/test/**",
                 "sonar.tests": ".",
                 "sonar.test.inclusions": "**/src/test/**",
-                "sonar.test.exclusions": "io.github.nbauma109.decompiler.uitests/**",
                 "sonar.java.source": "25",
                 "sonar.java.jdkHome": $jdk,
                 "sonar.java.binaries": $binaries,

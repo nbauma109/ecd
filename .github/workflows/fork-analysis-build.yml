@@ -37,7 +37,7 @@ jobs:
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build
-        run: mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify
+        run: mvn -B -Pgui-tests -DskipTests -ntp -Dmaven.resolver.validation=MILD verify
       - name: Collect the classes and libraries
         run: |
           set -euo pipefail
