@@ -88,6 +88,8 @@ public class BytecodeJarIndexer {
     private static final String FAILED_TO_INDEX_JAR = "Failed to index jar "; //$NON-NLS-1$
     private static final String MANIFEST_NAME = "META-INF/MANIFEST.MF"; //$NON-NLS-1$
     private static final Attributes.Name MULTI_RELEASE = new Attributes.Name("Multi-Release"); //$NON-NLS-1$
+    private static final SignatureVisitor IGNORED_SIGNATURE = new SignatureVisitor(Opcodes.ASM9) {
+    };
     private static final int ZIP_LOCAL_FILE_HEADER_SIZE = 30;
     private static final int ZIP_CENTRAL_DIRECTORY_FILE_HEADER_SIZE = 46;
 
@@ -412,7 +414,7 @@ public class BytecodeJarIndexer {
      * descriptors. A generic signature has type arguments or type parameters, or a type variable at the
      * place of a type, e.g. {@code (TT;)V}; the names of the classes are skipped, as they may contain
      * these characters. The throws clause is not looked at: its types are indexed from the exceptions of
-     * the method, and parsing it as a generic signature would index them a second time.
+     * the method.
      */
     public static boolean isGenericSignature(String descriptor) {
         if (descriptor.indexOf('<') >= 0) {
@@ -1336,6 +1338,11 @@ public class BytecodeJarIndexer {
             @Override
             public SignatureVisitor visitTypeArgument(char wildcard) {
                 return new SignatureIndexer(element);
+            }
+
+            @Override
+            public SignatureVisitor visitExceptionType() {
+                return IGNORED_SIGNATURE;
             }
 
             @Override

@@ -252,6 +252,47 @@ public class BytecodeJarIndexerTest {
     }
 
     @Test
+    public void throwsTypesOfGenericMethodsAreIndexedOnce() throws Exception {
+        File tempDir = DecompilerTestSupport.createTargetTempDir("bytecode-jar-indexer-generic-throws"); //$NON-NLS-1$
+        File jar = new File(tempDir, "generic-throws.jar"); //$NON-NLS-1$
+        IProject project = ResourcesPlugin.getWorkspace().getRoot()
+                .getProject("bytecode-jar-indexer-generic-throws-test-project"); //$NON-NLS-1$
+        try {
+            try (JarOutputStream output = new JarOutputStream(new FileOutputStream(jar))) {
+                addClass(output, "pkg/Failure.class", emptyClassBytes("pkg/Failure")); //$NON-NLS-1$ //$NON-NLS-2$
+                addClass(output, "pkg/Thrower.class", genericThrowerBytes()); //$NON-NLS-1$
+            }
+            if (project.exists()) {
+                project.delete(true, true, new NullProgressMonitor());
+            }
+            project.create(new NullProgressMonitor());
+            project.open(new NullProgressMonitor());
+            IProjectDescription desc = project.getDescription();
+            desc.setNatureIds(new String[]{JavaCore.NATURE_ID});
+            project.setDescription(desc, new NullProgressMonitor());
+            IJavaProject javaProject = JavaCore.create(project);
+            DecompilerTestSupport.configureClasspathWithJre(javaProject);
+            IPackageFragmentRoot root = DecompilerTestSupport.addJarToClasspathAndGetRoot(javaProject, jar);
+
+            try (Connection conn = openTestDatabase()) {
+                BytecodeSearchIndex.JarIndex index = BytecodeJarIndexer.index(root, jar, BytecodeJarIndexer.plan(jar),
+                        conn, new Object(), new NullProgressMonitor());
+                assertNotNull(index);
+                List<BytecodeSearchEntry> failures = nonDeclarationTypeEntries(index, "Failure", "pkg.Failure"); //$NON-NLS-1$ //$NON-NLS-2$
+                assertEquals(2, failures.size());
+                for (BytecodeSearchEntry failure : failures) {
+                    assertEquals(1, failure.getOccurrenceCount());
+                }
+            }
+        } finally {
+            if (project.exists()) {
+                project.delete(true, true, new NullProgressMonitor());
+            }
+            org.apache.commons.io.FileUtils.deleteQuietly(tempDir);
+        }
+    }
+
+    @Test
     public void syntheticFieldDeclarationsAndDescriptorsAreSkipped() throws Exception {
         File tempDir = DecompilerTestSupport.createTargetTempDir("bytecode-jar-indexer-synthetic-fields"); //$NON-NLS-1$
         File jar = new File(tempDir, "synthetic-fields.jar"); //$NON-NLS-1$
@@ -488,6 +529,20 @@ public class BytecodeJarIndexerTest {
         constructor.visitInsn(Opcodes.RETURN);
         constructor.visitMaxs(1, 3);
         constructor.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] genericThrowerBytes() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER | Opcodes.ACC_ABSTRACT, "pkg/Thrower", //$NON-NLS-1$
+                "<E:Ljava/lang/Exception;>Ljava/lang/Object;", "java/lang/Object", null); //$NON-NLS-1$ //$NON-NLS-2$
+        writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "run", "(Ljava/lang/Object;)V", //$NON-NLS-1$ //$NON-NLS-2$
+                "<T:Ljava/lang/Object;>(TT;)V^Lpkg/Failure;^TE;", //$NON-NLS-1$
+                new String[]{"pkg/Failure", "java/lang/Exception"}).visitEnd(); //$NON-NLS-1$ //$NON-NLS-2$
+        writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "stop", "()V", //$NON-NLS-1$ //$NON-NLS-2$
+                "()V^Lpkg/Failure;^TE;", //$NON-NLS-1$
+                new String[]{"pkg/Failure", "java/lang/Exception"}).visitEnd(); //$NON-NLS-1$ //$NON-NLS-2$
         writer.visitEnd();
         return writer.toByteArray();
     }
