@@ -406,6 +406,34 @@ public class BytecodeJarIndexer {
         return (int) Math.clamp(kibibytes, 1L, Integer.MAX_VALUE);
     }
 
+    /**
+     * Tells without an exception whether the descriptor is a generic signature, which most signatures
+     * of a library are: throwing an exception for each of them was the main cost of indexing their
+     * descriptors. A generic signature has type arguments or type parameters, or a type variable at the
+     * place of a type, e.g. {@code (TT;)V}; the names of the classes are skipped, as they may contain
+     * these characters.
+     */
+    static boolean isGenericSignature(String descriptor) {
+        if (descriptor.indexOf('<') >= 0) {
+            return true;
+        }
+        for (int i = 0; i < descriptor.length(); i++) {
+            switch (descriptor.charAt(i)) {
+                case 'T', '+', '-', '*':
+                    return true;
+                case 'L':
+                    i = descriptor.indexOf(';', i);
+                    if (i < 0) {
+                        return false;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        return false;
+    }
+
     private static long entryImpactBytes(ZipEntry entry) {
         long compressedSize = entry.getCompressedSize();
         if (compressedSize < 0L) {
@@ -617,16 +645,6 @@ public class BytecodeJarIndexer {
             } catch (IllegalArgumentException signatureFailure) {
                 JavaDecompilerPlugin.logError(signatureFailure, "Failed to parse bytecode signature"); //$NON-NLS-1$
             }
-        }
-
-        /**
-         * Tells without an exception whether the descriptor is a generic signature, which most signatures
-         * of a library are: throwing an exception for each of them was the main cost of indexing their
-         * descriptors.
-         */
-        private static boolean isGenericSignature(String descriptor) {
-            char first = descriptor.charAt(0);
-            return first == 'T' || first == '+' || first == '-' || first == '*' || descriptor.indexOf('<') >= 0;
         }
 
         private void addJvmDescriptorReferences(String descriptor, IJavaElement element) {

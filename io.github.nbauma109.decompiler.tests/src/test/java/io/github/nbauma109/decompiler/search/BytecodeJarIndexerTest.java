@@ -8,9 +8,11 @@
 package io.github.nbauma109.decompiler.search;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -45,6 +47,23 @@ import io.github.nbauma109.decompiler.testutil.DecompilerTestSupport;
 
 @SuppressWarnings("restriction")
 public class BytecodeJarIndexerTest {
+
+    @Test
+    public void isGenericSignatureTellsGenericSignaturesFromJvmDescriptors() {
+        assertFalse(BytecodeJarIndexer.isGenericSignature("I")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("Ljava/lang/Thread;")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("[Ljava/util/TreeMap;")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/Thread;I[J)Ljava/lang/Throwable;")); //$NON-NLS-1$
+        assertFalse(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/String")); //$NON-NLS-1$
+
+        assertTrue(BytecodeJarIndexer.isGenericSignature("TT;")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("(TT;)V")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("(Ljava/lang/Thread;)TT;")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("[TE;")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("()V^TX;")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("Ljava/util/List<Ljava/lang/String;>;")); //$NON-NLS-1$
+        assertTrue(BytecodeJarIndexer.isGenericSignature("<T:Ljava/lang/Object;>(TT;)V")); //$NON-NLS-1$
+    }
 
     @Test
     public void planSkipsMultiReleaseVersionedClassEntries()
