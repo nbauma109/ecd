@@ -59,3 +59,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           overwrite: true
+      # Several pull requests may have the same head, with different bases: "Fork analysis" is told
+      # which one this build is for.
+      - name: Record the pull request
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "${NUMBER}" > pull-request-number
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fork-analysis-pull-request
+          path: pull-request-number
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true

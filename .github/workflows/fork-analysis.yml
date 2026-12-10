@@ -10,53 +10,77 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: fork-analysis-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
-
 jobs:
-  analyze:
-    name: Analyze
+  find:
+    name: Find the pull request
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name != github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       actions: read
-      contents: read
       pull-requests: read
+    outputs:
+      number: ${{ steps.pull-request.outputs.number }}
+      base: ${{ steps.pull-request.outputs.base }}
     steps:
-      # The event does not name the pull request of a fork.
-      - name: Find the pull request
+      # The event does not name the pull request of a fork: the build recorded it.
+      - name: Download the number of the pull request
+        uses: actions/download-artifact@v8
+        with:
+          name: fork-analysis-pull-request
+          path: ${{ runner.temp }}/pull-request
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # The build may have run anything, so the number is only trusted if that pull request is open
+      # and still has the commit which was built as its head.
+      - name: Check the pull request
         id: pull-request
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
-          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
 
-          found="$(gh api --method GET --paginate "repos/${REPOSITORY}/pulls" \
-              -f state=open -f head="${HEAD_OWNER}:${HEAD_BRANCH}" -f per_page=100 \
-              --jq '.[] | select(.head.repo.full_name == env.HEAD_REPOSITORY and .head.sha == env.HEAD_SHA)
-                  | [.number, .base.ref] | @tsv' | head -n 1)"
+          number="$(< "${RUNNER_TEMP}/pull-request/pull-request-number")"
+          if [[ ! "${number}" =~ ^[0-9]+$ ]]; then
+            echo "::error::The build did not record the number of a pull request."
+            exit 1
+          fi
 
-          if [[ -z "${found}" ]]; then
-            echo "No open pull request has ${HEAD_SHA} as its head."
+          base="$(gh api "repos/${REPOSITORY}/pulls/${number}" \
+              --jq 'select(.state == "open" and .head.repo.full_name == env.HEAD_REPOSITORY
+                  and .head.ref == env.HEAD_BRANCH and .head.sha == env.HEAD_SHA) | .base.ref')"
+
+          if [[ -z "${base}" ]]; then
+            echo "Pull request ${number} is not open with ${HEAD_SHA} as its head."
             exit 0
           fi
 
-          IFS=$'\t' read -r number base <<< "${found}"
           echo "number=${number}" >> "${GITHUB_OUTPUT}"
           echo "base=${base}" >> "${GITHUB_OUTPUT}"
 
+  analyze:
+    name: Analyze
+    needs: find
+    if: needs.find.outputs.number
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    # Only a build of the current head gets here, so it never cancels the analysis of a newer one.
+    concurrency:
+      group: fork-analysis-${{ needs.find.outputs.number }}
+      cancel-in-progress: true
+    steps:
       - name: Check out the sources of the pull request
-        if: steps.pull-request.outputs.number
         uses: actions/checkout@v7
         with:
           repository: ${{ github.event.workflow_run.head_repository.full_name }}
@@ -68,7 +92,6 @@ jobs:
           allow-unsafe-pr-checkout: true
 
       - name: Download the classes and libraries
-        if: steps.pull-request.outputs.number
         uses: actions/download-artifact@v8
         with:
           name: fork-analysis
@@ -77,18 +100,16 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Set up JDK 25
-        if: steps.pull-request.outputs.number
         uses: actions/setup-java@v6
         with:
           java-version: 25
           distribution: 'temurin'
 
       - name: Prepare the analysis
-        if: steps.pull-request.outputs.number
         env:
           REPOSITORY: ${{ github.repository }}
-          NUMBER: ${{ steps.pull-request.outputs.number }}
-          BASE: ${{ steps.pull-request.outputs.base }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          BASE: ${{ needs.find.outputs.base }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -136,7 +157,6 @@ jobs:
           echo "SONAR_SCANNER_JSON_PARAMS=${params}" >> "${GITHUB_ENV}"
 
       - name: Analyze
-        if: steps.pull-request.outputs.number
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
