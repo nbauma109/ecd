@@ -11,13 +11,19 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.ILogListener;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 
 /** The state of the index which does not depend on the libraries of the workspace. */
 public class BytecodeSearchIndexRefreshTest {
@@ -58,9 +64,17 @@ public class BytecodeSearchIndexRefreshTest {
         };
         Method refresh = BytecodeSearchIndex.class.getDeclaredMethod("refresh", IProgressMonitor.class);
         refresh.setAccessible(true);
+        List<String> logged = new CopyOnWriteArrayList<>();
+        ILogListener listener = (status, plugin) -> logged.add(status.getMessage());
+        ILog log = JavaDecompilerPlugin.getDefault().getLog();
+        log.addLogListener(listener);
+        try {
+            refresh.invoke(BytecodeSearchIndex.getDefault(), failing);
+        } finally {
+            log.removeLogListener(listener);
+        }
 
-        refresh.invoke(BytecodeSearchIndex.getDefault(), failing);
-
+        assertTrue(logged.contains("Failed to index application library bytecode"));
         assertTrue(done.get());
     }
 }

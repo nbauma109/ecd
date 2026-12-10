@@ -32,7 +32,7 @@ public class SonatypeSourceCodeFinderTest extends AbstractSourceCodeFinderTests 
     @Test
     public void postedJsonIsAnsweredWithTheBodyOfTheResponse() throws Exception {
         byte[] body = "{\"components\":[]}".getBytes(StandardCharsets.UTF_8);
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             server.setSoTimeout(30_000);
             Thread responder = new Thread(() -> respond(server, body));
             responder.start();
