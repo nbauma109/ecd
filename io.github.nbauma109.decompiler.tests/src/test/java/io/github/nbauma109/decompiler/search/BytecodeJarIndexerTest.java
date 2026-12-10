@@ -273,6 +273,54 @@ public class BytecodeJarIndexerTest {
         }
     }
 
+    @Test
+    public void nestedTypesNamedBeforeTheInnerClassesAttributeAlsoReferenceTheirOuterTypes() throws Exception {
+        File tempDir = DecompilerTestSupport.createTargetTempDir("bytecode-jar-indexer-nested-supertypes"); //$NON-NLS-1$
+        File jar = new File(tempDir, "nested-supertypes.jar"); //$NON-NLS-1$
+        DecompilerTestSupport.BundleJarProjectSetup setup = null;
+        try {
+            try (JarOutputStream output = new JarOutputStream(new FileOutputStream(jar))) {
+                addClass(output, "pkg/Subject.class", classNamingNestedTypesBytes()); //$NON-NLS-1$
+            }
+            setup = DecompilerTestSupport.createJavaProjectWithJar(jar,
+                    "bytecode-jar-indexer-nested-supertypes-test-project"); //$NON-NLS-1$
+
+            try (Connection conn = openTestDatabase()) {
+                BytecodeSearchIndex.JarIndex index = BytecodeJarIndexer.index(setup.jarRoot(), jar,
+                        BytecodeJarIndexer.plan(jar), conn, new Object(), new NullProgressMonitor());
+                assertNotNull(index);
+                for (String outer : List.of("Base", "Contract", "Shape", "Values")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+                    assertEquals(outer, 1, nonDeclarationTypeEntries(index, outer, "pkg." + outer).size()); //$NON-NLS-1$
+                }
+            }
+        } finally {
+            if (setup != null) {
+                setup.project().delete(true, true, new NullProgressMonitor());
+            }
+            org.apache.commons.io.FileUtils.deleteQuietly(tempDir);
+        }
+    }
+
+    /**
+     * A class without a generic signature whose superclass, interface, permitted subclass and annotation
+     * value are all nested types: ASM visits each of them before the {@code InnerClasses} entries.
+     */
+    private static byte[] classNamingNestedTypesBytes() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "pkg/Subject", null, "pkg/Base$Parent", //$NON-NLS-1$ //$NON-NLS-2$
+                new String[] { "pkg/Contract$Nested" }); //$NON-NLS-1$
+        AnnotationVisitor annotation = writer.visitAnnotation("Lpkg/Marker;", true); //$NON-NLS-1$
+        annotation.visit("value", Type.getObjectType("pkg/Values$Value")); //$NON-NLS-1$ //$NON-NLS-2$
+        annotation.visitEnd();
+        writer.visitPermittedSubclass("pkg/Shape$Square"); //$NON-NLS-1$
+        writer.visitInnerClass("pkg/Base$Parent", "pkg/Base", "Parent", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        writer.visitInnerClass("pkg/Contract$Nested", "pkg/Contract", "Nested", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        writer.visitInnerClass("pkg/Shape$Square", "pkg/Shape", "Square", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        writer.visitInnerClass("pkg/Values$Value", "pkg/Values", "Value", Opcodes.ACC_STATIC); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     /**
      * Indexes a JAR that contains a class annotated with four distinct kinds of
      * annotation element values:
