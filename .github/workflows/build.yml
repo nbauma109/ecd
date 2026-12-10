@@ -8,8 +8,10 @@ on:
 jobs:
   build:
     name: Build and analyze
-    # Dependabot pull requests and branches are not analysed.
+    # Dependabot pull requests and branches are not analysed. A pull request from a fork gets no
+    # token here: fork-analysis.yml analyses it.
     if: >-
+      !github.event.pull_request.head.repo.fork &&
       !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest

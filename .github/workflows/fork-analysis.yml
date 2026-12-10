@@ -1,0 +1,145 @@
+name: Fork analysis
+
+# Analyses a pull request from a fork with SonarQube Cloud. This runs with the secrets, so nothing
+# which comes from the pull request is ever executed: its sources, classes and libraries are only
+# read, and every property of the analysis is set here.
+on:
+  workflow_run:
+    workflows: [Fork analysis build]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: fork-analysis-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      # The event does not name the pull request of a fork.
+      - name: Find the pull request
+        id: pull-request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          found="$(gh api --method GET --paginate "repos/${REPOSITORY}/pulls" \
+              -f state=open -f head="${HEAD_OWNER}:${HEAD_BRANCH}" -f per_page=100 \
+              --jq '.[] | select(.head.repo.full_name == env.HEAD_REPOSITORY and .head.sha == env.HEAD_SHA)
+                  | [.number, .base.ref] | @tsv' | head -n 1)"
+
+          if [[ -z "${found}" ]]; then
+            echo "No open pull request has ${HEAD_SHA} as its head."
+            exit 0
+          fi
+
+          IFS=$'\t' read -r number base <<< "${found}"
+          echo "number=${number}" >> "${GITHUB_OUTPUT}"
+          echo "base=${base}" >> "${GITHUB_OUTPUT}"
+
+      - name: Check out the sources of the pull request
+        if: steps.pull-request.outputs.number
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.workflow_run.head_repository.full_name }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+          # Safe only as long as nothing of this checkout is executed.
+          allow-unsafe-pr-checkout: true
+
+      - name: Download the classes and libraries
+        if: steps.pull-request.outputs.number
+        uses: actions/download-artifact@v8
+        with:
+          name: fork-analysis
+          path: ${{ runner.temp }}/analysis
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Set up JDK 25
+        if: steps.pull-request.outputs.number
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: 'temurin'
+
+      - name: Prepare the analysis
+        if: steps.pull-request.outputs.number
+        env:
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ steps.pull-request.outputs.number }}
+          BASE: ${{ steps.pull-request.outputs.base }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          # The branches of the fork may be late: new code is told from the base of this repository.
+          git -C source fetch --no-tags "https://github.com/${REPOSITORY}" "+refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+
+          # A link could make the analysis read a file of the runner, and send it with the sources.
+          find source -type l -delete
+          find source -name sonar-project.properties -delete
+
+          modules="${RUNNER_TEMP}/analysis/modules"
+          decompiler=io.github.nbauma109.decompiler
+          params="$(jq -cn \
+              --arg organization "${REPOSITORY%/*}" \
+              --arg projectKey "${REPOSITORY/\//_}" \
+              --arg number "${NUMBER}" \
+              --arg base "${BASE}" \
+              --arg branch "${BRANCH}" \
+              --arg sha "${SHA}" \
+              --arg jdk "${JAVA_HOME}" \
+              --arg libraries "${RUNNER_TEMP}/analysis/libs/*.jar" \
+              --arg binaries "${modules}/${decompiler}/target/classes,${modules}/${decompiler}.source.attach/target/classes" \
+              --arg testBinaries "${modules}/${decompiler}.tests/target/test-classes,${modules}/${decompiler}.source.attach.tests/target/test-classes" \
+              '{
+                "sonar.organization": $organization,
+                "sonar.projectKey": $projectKey,
+                "sonar.pullrequest.key": $number,
+                "sonar.pullrequest.base": $base,
+                "sonar.pullrequest.branch": $branch,
+                "sonar.scm.revision": $sha,
+                "sonar.sourceEncoding": "UTF-8",
+                "sonar.sources": ".",
+                "sonar.exclusions": "**/target/**,**/src/test/**",
+                "sonar.tests": ".",
+                "sonar.test.inclusions": "**/src/test/**",
+                "sonar.java.source": "25",
+                "sonar.java.jdkHome": $jdk,
+                "sonar.java.binaries": $binaries,
+                "sonar.java.libraries": ($libraries + "," + $binaries),
+                "sonar.java.test.binaries": $testBinaries,
+                "sonar.java.test.libraries": ($libraries + "," + $binaries)
+              }')"
+          echo "SONAR_SCANNER_JSON_PARAMS=${params}" >> "${GITHUB_ENV}"
+
+      - name: Analyze
+        if: steps.pull-request.outputs.number
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          projectBaseDir: source

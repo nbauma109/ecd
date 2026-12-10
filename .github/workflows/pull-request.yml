@@ -53,6 +53,11 @@ jobs:
   sonar-gate:
     name: SonarCloud gate
     needs: sonar-analysis
+    # A pull request from a fork is analysed by fork-analysis.yml, outside of this workflow: only
+    # the report which this job waits for tells that it is done.
+    if: >-
+      !cancelled() && (needs.sonar-analysis.result == 'success' ||
+      needs.sonar-analysis.result == 'skipped' && github.event.pull_request.head.repo.fork)
     # Dependabot gets no analysis.
     if: >-
       !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
