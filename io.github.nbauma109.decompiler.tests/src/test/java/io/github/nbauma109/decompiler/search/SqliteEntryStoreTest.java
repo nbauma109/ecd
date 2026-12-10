@@ -174,6 +174,22 @@ public class SqliteEntryStoreTest {
     }
 
     @Test
+    public void initSchemaResetsAnIndexOfAnotherVersion() throws Exception {
+        try (Connection conn = SqliteEntryStore.openInMemoryDatabase();
+                Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("INSERT INTO strings(value) VALUES('outdated')"); //$NON-NLS-1$
+            stmt.execute("PRAGMA user_version = 0"); //$NON-NLS-1$
+
+            SqliteEntryStore.initSchema(conn);
+
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM strings")) { //$NON-NLS-1$
+                assertTrue(rs.next());
+                assertEquals(0, rs.getInt(1));
+            }
+        }
+    }
+
+    @Test
     public void pruneOrphanJarRowsReportsWhetherAnythingWasRemoved() throws Exception {
         try (Connection conn = databaseWithEntries()) {
             Map<String, Integer> liveLocations = new HashMap<>();

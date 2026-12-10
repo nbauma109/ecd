@@ -40,6 +40,10 @@ public final class SqliteEntryStore implements EntryStore {
 
     static final String PLUGIN_ID = "io.github.nbauma109.decompiler"; //$NON-NLS-1$
 
+    // Stored as the user_version of the database. Increment it when the entries extracted from a JAR change, so
+    // that the JARs which are already indexed are indexed again.
+    private static final int INDEX_VERSION = 1;
+
     // Columns returned by every SELECT on entries (table alias e, strings aliases s_*).
     // Order must match rowToEntry() column positions 1..11.
     private static final String SELECT_COLS =
@@ -109,7 +113,8 @@ public final class SqliteEntryStore implements EntryStore {
 boolean needsReset = hasColumn(conn, "entries", "normalized_name") //$NON-NLS-1$ //$NON-NLS-2$
         || (hasTable(conn, "entries") || hasTable(conn, "jars")) //$NON-NLS-1$ //$NON-NLS-2$
                 && (!hasTable(conn, "jar_locations") //$NON-NLS-1$ //$NON-NLS-2$
-                        || !hasColumn(conn, "jars", "content_hash")); //$NON-NLS-1$ //$NON-NLS-2$
+                        || !hasColumn(conn, "jars", "content_hash") //$NON-NLS-1$ //$NON-NLS-2$
+                        || userVersion(conn) != INDEX_VERSION);
         if (needsReset) {
             try (var s = conn.createStatement()) {
                 s.execute("DROP TABLE IF EXISTS entries"); //$NON-NLS-1$
@@ -178,6 +183,14 @@ boolean needsReset = hasColumn(conn, "entries", "normalized_name") //$NON-NLS-1$
                                                             CREATE INDEX IF NOT EXISTS idx_entries_distinct_qname
                                                             ON entries(jar_id, kind, qualified_name_id)
                                                             WHERE qualified_name_id != name_id"""); //$NON-NLS-1$
+                                                    stmt.execute("PRAGMA user_version = " + INDEX_VERSION); //$NON-NLS-1$
+        }
+    }
+
+    private static int userVersion(Connection conn) throws SQLException {
+        try (var stmt = conn.createStatement();
+                ResultSet rs = stmt.executeQuery("PRAGMA user_version")) { //$NON-NLS-1$
+            return rs.next() ? rs.getInt(1) : 0;
         }
     }
 
