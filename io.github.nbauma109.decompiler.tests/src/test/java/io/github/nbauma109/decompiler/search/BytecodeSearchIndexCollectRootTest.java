@@ -17,10 +17,16 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
+import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.JavaModelException;
+import org.eclipse.jdt.launching.JavaRuntime;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -54,6 +60,37 @@ public class BytecodeSearchIndexCollectRootTest {
         assertTrue("a library which has its source needs no indexing of its bytecode", candidates.isEmpty());
     }
 
+    @Test
+    public void sourceRootIsNotACandidate() throws Exception {
+        IPackageFragmentRoot root = root(folder.newFile("src.jar"), Map.of("getKind", () -> IPackageFragmentRoot.K_SOURCE));
+
+        assertTrue(collect(root).isEmpty());
+    }
+
+    @Test
+    public void classFolderIsNotACandidate() throws Exception {
+        IPackageFragmentRoot root = root(folder.newFile("classes.jar"), Map.of("isArchive", () -> false));
+
+        assertTrue(collect(root).isEmpty());
+    }
+
+    @Test
+    public void libraryOfTheJreContainerIsNotACandidate() throws Exception {
+        IClasspathEntry jre = JavaCore.newContainerEntry(new Path(JavaRuntime.JRE_CONTAINER));
+
+        assertTrue(collect(root(folder.newFile("raw.jar"), Map.of("getRawClasspathEntry", () -> jre))).isEmpty());
+        assertTrue(collect(root(folder.newFile("resolved.jar"), Map.of("getResolvedClasspathEntry", () -> jre)))
+                .isEmpty());
+    }
+
+    @Test
+    public void libraryOfWhichTheClasspathEntryCannotBeReadIsACandidate() throws Exception {
+        IPackageFragmentRoot root = root(folder.newFile("unreadable.jar"), Map.of("getRawClasspathEntry",
+                () -> new JavaModelException(new IOException("unreadable"), IStatus.ERROR)));
+
+        assertEquals(1, collect(root).size());
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<?, IPackageFragmentRoot> collect(IPackageFragmentRoot root) throws Exception {
         Method collectRoot = BytecodeSearchIndex.class.getDeclaredMethod("collectRoot", IPackageFragmentRoot.class, Map.class);
@@ -65,9 +102,27 @@ public class BytecodeSearchIndexCollectRootTest {
 
     /** A root of a binary archive, outside of any JRE container, whose source attachment is the given path. */
     private static IPackageFragmentRoot binaryArchive(File archive, IPath sourceAttachment) throws IOException {
+        Map<String, Supplier<Object>> answers = sourceAttachment == null ? Map.of()
+                : Map.of("getSourceAttachmentPath", () -> sourceAttachment);
+        return root(archive, answers);
+    }
+
+    /**
+     * A root of a binary archive without source, outside of any JRE container, except for the methods of which
+     * the answer is given: a {@link Throwable} answer is thrown.
+     */
+    private static IPackageFragmentRoot root(File archive, Map<String, Supplier<Object>> answers) throws IOException {
         IPath archivePath = new Path(archive.getCanonicalPath());
         return (IPackageFragmentRoot) Proxy.newProxyInstance(IPackageFragmentRoot.class.getClassLoader(),
                 new Class<?>[] { IPackageFragmentRoot.class }, (proxy, method, args) -> {
+                    Supplier<Object> answer = answers.get(method.getName());
+                    if (answer != null) {
+                        Object value = answer.get();
+                        if (value instanceof Throwable failure) {
+                            throw failure;
+                        }
+                        return value;
+                    }
                     switch (method.getName()) {
                     case "getKind":
                         return IPackageFragmentRoot.K_BINARY;
@@ -75,10 +130,9 @@ public class BytecodeSearchIndexCollectRootTest {
                         return true;
                     case "getPath":
                         return archivePath;
-                    case "getSourceAttachmentPath":
-                        return sourceAttachment;
                     case "getHandleIdentifier":
                         return "=project/" + archive.getName();
+                    case "getSourceAttachmentPath":
                     case "getResource":
                     case "getRawClasspathEntry":
                     case "getResolvedClasspathEntry":

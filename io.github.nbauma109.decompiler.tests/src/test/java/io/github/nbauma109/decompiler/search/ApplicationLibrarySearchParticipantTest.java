@@ -258,8 +258,8 @@ public class ApplicationLibrarySearchParticipantTest {
                 "overloaded lambda body helper references")); //$NON-NLS-1$
 
         assertEquals("Direct and lambda-body helper calls must both be indexed", 2, matches.size()); //$NON-NLS-1$
-        assertTrue("The lambda-body call must stay scoped to run(String), not the whole type", //$NON-NLS-1$
-                matches.stream().anyMatch(ApplicationLibrarySearchParticipantTest::isSingleArgumentRunMatch));
+        assertEquals("The lambda-body call must stay scoped to run(String), not the whole type", 1, //$NON-NLS-1$
+                matches.stream().filter(ApplicationLibrarySearchParticipantTest::isSingleArgumentRunMatch).count());
     }
 
     @Test
