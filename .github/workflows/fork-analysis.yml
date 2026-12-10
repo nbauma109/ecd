@@ -75,9 +75,11 @@ jobs:
     permissions:
       actions: read
       contents: read
-    # Only a build of the current head gets here, so it never cancels the analysis of a newer one.
+      pull-requests: read
+    # Jobs are not admitted in the order of their commits: only the analyses of the same one may
+    # cancel each other.
     concurrency:
-      group: fork-analysis-${{ needs.find.outputs.number }}
+      group: fork-analysis-${{ needs.find.outputs.number }}-${{ github.event.workflow_run.head_sha }}
       cancel-in-progress: true
     steps:
       - name: Check out the sources of the pull request
@@ -156,7 +158,25 @@ jobs:
               }')"
           echo "SONAR_SCANNER_JSON_PARAMS=${params}" >> "${GITHUB_ENV}"
 
+      # A newer commit does not cancel this analysis, which must then not replace its result.
+      - name: Check that the commit is still the head
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/${REPOSITORY}/pulls/${NUMBER}" --jq .head.sha)"
+          if [[ "${current}" == "${HEAD_SHA}" ]]; then
+            echo "current=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "Pull request ${NUMBER} has moved to ${current}."
+          fi
+
       - name: Analyze
+        if: steps.head.outputs.current
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
