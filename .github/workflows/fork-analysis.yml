@@ -183,3 +183,25 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: source
+
+  # The run of the pull request of a fork cannot comment, as its token is read only.
+  report:
+    name: Report the issues
+    needs: [find, analyze]
+    if: needs.find.outputs.number
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    # Two reports would write the same comment.
+    concurrency:
+      group: fork-report-${{ needs.find.outputs.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: nbauma109/sonarcloud-issues-action@3c29408d8f09c7e0867752d541b98cb245b403c4
+        with:
+          pull-request: ${{ needs.find.outputs.number }}
+          commit-sha: ${{ github.event.workflow_run.head_sha }}
+          historical-branch: ${{ needs.find.outputs.base }}
