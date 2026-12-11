@@ -16,9 +16,11 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
+import org.eclipse.ecf.filetransfer.IncomingFileTransferException;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -84,6 +86,21 @@ public class EcfHttpClientFileTest {
     public void byteDownloadReturnsCompleteContentAndPropagatesFailure() throws IOException {
         assertArrayEquals(CONTENT, new RecordingClient(false).downloadToBytes("http://localhost/source"));
         assertThrows(IOException.class, () -> new RecordingClient(true).downloadToBytes("http://localhost/source"));
+    }
+
+    @Test
+    public void transferFailuresKeepTheHttpStatusWhenThereIsOne() throws Exception {
+        Method toIOException = EcfHttpClient.class.getDeclaredMethod("toIOException", String.class, Exception.class);
+        toIOException.setAccessible(true);
+        EcfHttpClient client = new EcfHttpClient();
+
+        Object transfer = toIOException.invoke(client, "Download failed",
+                new IncomingFileTransferException("not found", 404));
+        Object other = toIOException.invoke(client, "Download failed", new IllegalStateException("broken"));
+
+        assertEquals(404, ((EcfHttpClient.EcfHttpStatusException) transfer).getStatusCode());
+        assertEquals("Download failed: broken", ((IOException) other).getMessage());
+        assertFalse(other instanceof EcfHttpClient.EcfHttpStatusException);
     }
 
     private static final class RecordingClient extends EcfHttpClient {
