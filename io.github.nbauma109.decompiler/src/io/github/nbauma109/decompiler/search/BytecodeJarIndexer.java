@@ -219,7 +219,7 @@ public class BytecodeJarIndexer {
                 return null;
             }
             return new VersionedClassName(versionedPath.substring(separator + 1), version);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }
@@ -420,7 +420,8 @@ public class BytecodeJarIndexer {
         if (descriptor.indexOf('<') >= 0) {
             return true;
         }
-        for (int i = 0; i < descriptor.length(); i++) {
+        int i = 0;
+        while (i < descriptor.length()) {
             switch (descriptor.charAt(i)) {
                 case 'T', '+', '-', '*':
                     return true;
@@ -435,6 +436,7 @@ public class BytecodeJarIndexer {
                 default:
                     break;
             }
+            i++;
         }
         return false;
     }
@@ -665,7 +667,7 @@ public class BytecodeJarIndexer {
                 try {
                     addJvmDescriptorReferences(descriptor, element);
                     return;
-                } catch (IllegalArgumentException e) {
+                } catch (IllegalArgumentException _) {
                     // not a JVM descriptor: parse it as a generic signature
                 }
             }
@@ -1242,7 +1244,7 @@ public class BytecodeJarIndexer {
                         sourceDescriptor.append(arguments[i].getDescriptor());
                     }
                     return sourceDescriptor.append(')').append(Type.getReturnType(descriptor).getDescriptor()).toString();
-                } catch (IllegalArgumentException e) {
+                } catch (IllegalArgumentException _) {
                     return descriptor;
                 }
             }
