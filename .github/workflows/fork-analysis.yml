@@ -81,6 +81,8 @@ jobs:
     concurrency:
       group: fork-analysis-${{ needs.find.outputs.number }}-${{ github.event.workflow_run.head_sha }}
       cancel-in-progress: true
+    outputs:
+      analyzed: ${{ steps.head.outputs.current }}
     steps:
       - name: Check out the sources of the pull request
         uses: actions/checkout@v7
@@ -188,16 +190,18 @@ jobs:
   report:
     name: Report the issues
     needs: [find, analyze]
-    if: needs.find.outputs.number
+    # Not for a commit which the pull request has left before its analysis.
+    if: needs.analyze.outputs.analyzed
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       checks: read
       contents: read
       pull-requests: write
-    # Two reports would write the same comment.
+    # As for the analysis, so that a late run of an older commit cancels nothing newer: it publishes
+    # nothing, as its commit is no longer the head.
     concurrency:
-      group: fork-report-${{ needs.find.outputs.number }}
+      group: fork-report-${{ needs.find.outputs.number }}-${{ github.event.workflow_run.head_sha }}
       cancel-in-progress: true
     steps:
       - uses: nbauma109/sonarcloud-issues-action@3c29408d8f09c7e0867752d541b98cb245b403c4
