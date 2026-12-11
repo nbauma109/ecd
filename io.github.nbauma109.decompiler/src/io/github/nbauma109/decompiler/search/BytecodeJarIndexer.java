@@ -422,6 +422,10 @@ public class BytecodeJarIndexer {
             Map<String, String> strings, Map<String, TypeCategory> typeCategoryCache) throws IOException {
         ClassReader reader = new ClassReader(input);
         ClassIndex classIndex = new ClassIndex(root, writer, strings, typeCategoryCache);
+        // The InnerClasses attribute is visited after the supertypes, the permitted subclasses, the annotations
+        // and the module of a class, whose nested types need it: read it first.
+        reader.accept(classIndex.innerClassCollector(),
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         reader.accept(classIndex.visitor, ClassReader.SKIP_FRAMES);
 
         if (classIndex.type == null && classIndex.moduleElement == null) {
@@ -470,6 +474,26 @@ public class BytecodeJarIndexer {
             for (String descriptor : descriptorSet) {
                 addDescriptorReferences(descriptor);
             }
+        }
+
+        private ClassVisitor innerClassCollector() {
+            return new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visitInnerClass(String name, String outerName, String innerName, int access) {
+                    // A malformed class may declare types which enclose each other: they have no outer type.
+                    if (outerName != null && innerName != null && !isEnclosedBy(outerName, name)) {
+                        nestedTypeNames.put(name, new NestedTypeName(outerName, innerName, access));
+                    }
+                }
+            };
+        }
+
+        private boolean isEnclosedBy(String internalName, String outerName) {
+            if (internalName.equals(outerName)) {
+                return true;
+            }
+            NestedTypeName nestedType = nestedTypeNames.get(internalName);
+            return nestedType != null && isEnclosedBy(nestedType.outerName(), outerName);
         }
 
         private void flush() {
@@ -1012,13 +1036,6 @@ public class BytecodeJarIndexer {
             @Override
             public void visitPermittedSubclass(String permittedSubclass) {
                 addTypeReference(permittedSubclass);
-            }
-
-            @Override
-            public void visitInnerClass(String name, String outerName, String innerName, int access) {
-                if (outerName != null && innerName != null) {
-                    nestedTypeNames.put(name, new NestedTypeName(outerName, innerName, access));
-                }
             }
 
             @Override
