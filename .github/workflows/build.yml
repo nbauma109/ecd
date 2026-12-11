@@ -1,4 +1,8 @@
 name: SonarQube
+
+# The analysis is made by this workflow because the automatic analysis of SonarQube Cloud does not
+# support this project: it ignored the Java code. Reported at
+# https://community.sonarsource.com/t/multi-module-eclipse-plugin-project-not-fully-discovered-by-sonarcloud/180287
 on:
   push:
     branches:
@@ -8,8 +12,11 @@ on:
 jobs:
   build:
     name: Build and analyze
-    # Dependabot pull requests and branches are not analysed.
+    # Dependabot pull requests and branches are not analysed. A pull request from a fork gets no
+    # token here: fork-analysis.yml analyses it.
     if: >-
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -43,4 +50,4 @@ jobs:
             echo "::error::SONAR_TOKEN must be available to this workflow."
             exit 1
           fi
-          mvn -B -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
+          mvn -B -Pgui-tests -DskipTests -ntp -Dmaven.resolver.validation=MILD verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
