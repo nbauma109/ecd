@@ -126,6 +126,8 @@ jobs:
           find source -type l -delete
           find source -name sonar-project.properties -delete
 
+          # No sonar.java.source: the analysis of a branch of this repository sets none either, and
+          # must not differ from this one.
           modules="${RUNNER_TEMP}/analysis/modules"
           decompiler=io.github.nbauma109.decompiler
           params="$(jq -cn \
@@ -151,7 +153,6 @@ jobs:
                 "sonar.exclusions": "**/target/**,**/src/test/**",
                 "sonar.tests": ".",
                 "sonar.test.inclusions": "**/src/test/**",
-                "sonar.java.source": "25",
                 "sonar.java.jdkHome": $jdk,
                 "sonar.java.binaries": $binaries,
                 "sonar.java.libraries": ($libraries + "," + $binaries),
