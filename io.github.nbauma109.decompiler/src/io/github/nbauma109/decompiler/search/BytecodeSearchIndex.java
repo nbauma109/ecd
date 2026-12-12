@@ -274,7 +274,7 @@ public final class BytecodeSearchIndex {
                     searchLock.writeLock().unlock();
                 }
             }
-        } catch (OperationCanceledException e) {
+        } catch (OperationCanceledException _) {
             // normal job cancellation; nothing to log
         } catch (CoreException | RuntimeException e) {
             JavaDecompilerPlugin.logError(e, "Failed to index application library bytecode"); //$NON-NLS-1$
@@ -552,9 +552,9 @@ public final class BytecodeSearchIndex {
                 }
                 job.join(250L, monitor);
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-        } catch (OperationCanceledException e) {
+        } catch (OperationCanceledException _) {
             if (monitor != null) {
                 monitor.setCanceled(true);
             }
