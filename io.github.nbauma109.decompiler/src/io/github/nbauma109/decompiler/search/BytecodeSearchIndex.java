@@ -67,7 +67,7 @@ public final class BytecodeSearchIndex {
     };
     // Increment the version in the name when the entries extracted from a JAR change, so that the JARs are indexed
     // again. A file per version also keeps an older plugin, to which a user may roll back, from adding its entries.
-    private static final String DATABASE_FILE_NAME = "search-index-v1.db"; //$NON-NLS-1$
+    private static final String DATABASE_FILE_NAME = "search-index-v2.db"; //$NON-NLS-1$
     private static final String OBSOLETE_DATABASE_FILE_NAME = "search-index.db"; //$NON-NLS-1$
 
     // Progress labels: each one names the work actually being done, since loading an up-to-date
@@ -274,7 +274,7 @@ public final class BytecodeSearchIndex {
                     searchLock.writeLock().unlock();
                 }
             }
-        } catch (OperationCanceledException e) {
+        } catch (OperationCanceledException _) {
             // normal job cancellation; nothing to log
         } catch (CoreException | RuntimeException e) {
             JavaDecompilerPlugin.logError(e, "Failed to index application library bytecode"); //$NON-NLS-1$
@@ -552,9 +552,9 @@ public final class BytecodeSearchIndex {
                 }
                 job.join(250L, monitor);
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-        } catch (OperationCanceledException e) {
+        } catch (OperationCanceledException _) {
             if (monitor != null) {
                 monitor.setCanceled(true);
             }
