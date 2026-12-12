@@ -1,0 +1,121 @@
+name: Fork pull request
+
+# What "Pull request" does for the branches of this repository and cannot for those of a fork, as
+# it gets no secret and a read-only token there: comment the issues of SonarQube Cloud and request
+# the Codex review.  The analysis itself is made by "Fork analysis".  This runs with the secrets,
+# so no code of the pull request is checked out or run.
+on:
+  workflow_run:
+    workflows: [Pull request]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: fork-pull-request-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  find:
+    name: Find the pull request
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      numbers: ${{ steps.pull-requests.outputs.numbers }}
+    steps:
+      # The event does not name the pull request of a fork.  Several may have the same head, with
+      # different bases: they are all served.
+      - name: Find the open pull requests which have this head
+        id: pull-requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          numbers="$(gh api --method GET --paginate "repos/${REPOSITORY}/pulls" \
+              -f state=open -f head="${HEAD_OWNER}:${HEAD_BRANCH}" -f per_page=100 \
+              --jq '.[] | select(.head.repo.full_name == env.HEAD_REPOSITORY and .head.sha == env.HEAD_SHA)
+                  | .number')"
+          echo "numbers=$(jq -cs . <<< "${numbers}")" >> "${GITHUB_OUTPUT}"
+
+  report:
+    name: SonarCloud issues
+    needs: find
+    if: needs.find.outputs.numbers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.find.outputs.numbers) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: nbauma109/sonarcloud-issues-action@3c29408d8f09c7e0867752d541b98cb245b403c4
+        with:
+          commit-sha: ${{ github.event.workflow_run.head_sha }}
+          pull-request: ${{ matrix.number }}
+
+  codex-review:
+    name: Request Codex review
+    needs: find
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      needs.find.outputs.numbers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.find.outputs.numbers) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # "Pull request" runs the workflows of the pull request: its success tells nothing if that
+      # changes them.  Such a review is requested by hand.
+      - name: Check that the pull request may be reviewed
+        id: eligible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ matrix.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          # The API lists at most 3000 files.
+          if ! gh api "repos/${REPOSITORY}/pulls/${NUMBER}" | jq --exit-status \
+              '.state == "open" and (.draft | not) and .head.sha == env.HEAD_SHA and .changed_files <= 3000' \
+              > /dev/null; then
+            echo "::notice::Pull request ${NUMBER} is not ready for a review."
+            exit 0
+          fi
+
+          changed="$(gh api --paginate "repos/${REPOSITORY}/pulls/${NUMBER}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty) | select(startswith(".github/"))')"
+          if [[ -n "${changed}" ]]; then
+            echo "::notice::Pull request ${NUMBER} changes .github: request its review by hand."
+            exit 0
+          fi
+
+          echo "review=true" >> "${GITHUB_OUTPUT}"
+
+      - uses: nbauma109/ci/request-codex-review@v1
+        if: steps.eligible.outputs.review
+        with:
+          token: ${{ secrets.CODEX_GITHUB_TOKEN }}
+          pull-request: ${{ matrix.number }}
+          sha: ${{ github.event.workflow_run.head_sha }}

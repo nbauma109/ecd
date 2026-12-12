@@ -2,6 +2,8 @@ name: Pull request
 
 # The flow of a pull request: each job produces one condition, its success, and a job starts only
 # once all the conditions it needs are there.  The last one requests the Codex review.
+# What a fork cannot do here, for lack of secrets, is done by fork-analysis.yml and
+# fork-pull-request.yml.
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
