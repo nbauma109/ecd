@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: Enhanced Class Decompiler GUI Tests
 Bundle-SymbolicName: io.github.nbauma109.decompiler.uitests;singleton:=true
-Bundle-Version: 2026.9.1
+Bundle-Version: 2026.9.2
 Bundle-Vendor: Nicolas Baumann
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Automatic-Module-Name: io.github.nbauma109.decompiler.uitests
