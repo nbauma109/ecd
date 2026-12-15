@@ -2129,7 +2129,9 @@ public class BytecodeJarIndexer {
             if (handle == null || handle.isEmpty()) {
                 return ""; //$NON-NLS-1$
             }
-            if (!rootHandle.isEmpty() && handle.startsWith(rootHandle)) {
+            // Preserve an exact-root handle (e.g. a module entry falling back to root) so it does not
+            // collapse to "" and get interned as the zero/absent sentinel.
+            if (!rootHandle.isEmpty() && handle.startsWith(rootHandle) && handle.length() > rootHandle.length()) {
                 return handle.substring(rootHandle.length());
             }
             return handle;
