@@ -306,7 +306,7 @@ public class BytecodeJarIndexer {
                     PreparedStatement updatePs = prepareLocked(activeConn, lock, updateSql);
                     PreparedStatement internInsPs = prepareLocked(activeConn, lock, "INSERT OR IGNORE INTO strings(value) VALUES(?)"); //$NON-NLS-1$
                     PreparedStatement internSelPs = prepareLocked(activeConn, lock, "SELECT id FROM strings WHERE value = ?")) { //$NON-NLS-1$
-                EntryWriter writer = new EntryWriter(jarId, insertPs, updatePs, internInsPs, internSelPs, lock);
+                EntryWriter writer = new EntryWriter(jarId, rootHandle, insertPs, updatePs, internInsPs, internSelPs, lock);
                 Map<String, TypeCategory> typeCategoryCache = new HashMap<>();
                 IndexContext context = new IndexContext(root, jar, zip, writer, strings, typeCategoryCache);
                 SubMonitor subMonitor = SubMonitor.convert(monitor, work.totalTicks());
@@ -1996,6 +1996,7 @@ public class BytecodeJarIndexer {
     private static final class EntryWriter {
 
         private final int jarId;
+        private final String rootHandle;
         private final PreparedStatement insertPs;
         private final PreparedStatement updatePs;
         private final PreparedStatement internInsPs;
@@ -2007,9 +2008,10 @@ public class BytecodeJarIndexer {
         private final List<BytecodeSearchEntry> heapEntries;
         private final List<Integer> heapCounts;
 
-        EntryWriter(int jarId, PreparedStatement insertPs, PreparedStatement updatePs,
+        EntryWriter(int jarId, String rootHandle, PreparedStatement insertPs, PreparedStatement updatePs,
                 PreparedStatement internInsPs, PreparedStatement internSelPs, Object lock) {
             this.jarId = jarId;
+            this.rootHandle = rootHandle == null ? "" : rootHandle; //$NON-NLS-1$
             this.insertPs = insertPs;
             this.updatePs = updatePs;
             this.internInsPs = internInsPs;
@@ -2022,6 +2024,7 @@ public class BytecodeJarIndexer {
 
         EntryWriter() {
             this.jarId = -1;
+            this.rootHandle = ""; //$NON-NLS-1$
             this.insertPs = null;
             this.updatePs = null;
             this.internInsPs = null;
@@ -2068,12 +2071,12 @@ public class BytecodeJarIndexer {
                 heapCounts.add(count);
                 return idx;
             }
-            int elementHandleId = intern(nullToEmpty(entry.getElementHandle()));
+            int elementHandleId = intern(stripRootHandle(entry.getElementHandle()));
             int nameId = intern(nullToEmpty(entry.getName()));
             int qualNameId = intern(nullToEmpty(entry.getQualifiedName()));
             int declTypeId = intern(nullToEmpty(entry.getDeclaringTypeName()));
             int descId = intern(nullToEmpty(entry.getDescriptor()));
-            int fallbackId = intern(fallbackHandle(entry));
+            int fallbackId = intern(stripRootHandle(fallbackHandle(entry)));
             insertPs.setInt(1, jarId);
             insertPs.setInt(2, entry.getKind().ordinal());
             insertPs.setInt(3, entry.isDeclaration() ? 1 : 0);
@@ -2120,6 +2123,18 @@ public class BytecodeJarIndexer {
                 ancestor = ancestor.getParent();
             }
             return ""; //$NON-NLS-1$
+        }
+
+        private String stripRootHandle(String handle) {
+            if (handle == null || handle.isEmpty()) {
+                return ""; //$NON-NLS-1$
+            }
+            // Preserve an exact-root handle (e.g. a module entry falling back to root) so it does not
+            // collapse to "" and get interned as the zero/absent sentinel.
+            if (!rootHandle.isEmpty() && handle.startsWith(rootHandle) && handle.length() > rootHandle.length()) {
+                return handle.substring(rootHandle.length());
+            }
+            return handle;
         }
 
         private static String nullToEmpty(String s) {

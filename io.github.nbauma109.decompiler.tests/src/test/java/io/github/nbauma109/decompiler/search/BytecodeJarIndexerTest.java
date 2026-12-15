@@ -520,6 +520,14 @@ public class BytecodeJarIndexerTest {
                 BytecodeSearchIndex.JarIndex index = BytecodeJarIndexer.index(root, jar, work,
                         conn, new Object(), new NullProgressMonitor());
                 assertNotNull(index);
+                List<BytecodeSearchEntry> moduleEntries = new ArrayList<>();
+                index.collect(BytecodeSearchEntry.Kind.MODULE, null, null, true, moduleEntries::add);
+                assertFalse(moduleEntries.isEmpty());
+                // The module element, or the root itself when the root has no module description,
+                // must round-trip through the stripped storage with its full handle.
+                org.eclipse.jdt.core.IModuleDescription moduleDescription = root.getModuleDescription();
+                String expectedHandle = (moduleDescription == null ? root : moduleDescription).getHandleIdentifier();
+                assertTrue(moduleEntries.stream().anyMatch(e -> expectedHandle.equals(e.getElementHandle())));
             }
         } finally {
             if (project.exists()) {

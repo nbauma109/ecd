@@ -545,11 +545,19 @@ boolean needsReset = hasColumn(conn, "entries", "normalized_name") //$NON-NLS-1$
     }
 
     private String translateHandle(String handle) {
-        if (handle == null || indexedRootHandle.isEmpty() || indexedRootHandle.equals(requestedRootHandle)
-                || !handle.startsWith(indexedRootHandle)) {
-            return handle;
+        if (handle == null) {
+            return null;
         }
-        return requestedRootHandle + handle.substring(indexedRootHandle.length());
+        if (!indexedRootHandle.isEmpty() && handle.startsWith(indexedRootHandle)) {
+            if (indexedRootHandle.equals(requestedRootHandle)) {
+                return handle;
+            }
+            return requestedRootHandle + handle.substring(indexedRootHandle.length());
+        }
+        if (!requestedRootHandle.isEmpty() && !handle.startsWith("=")) { //$NON-NLS-1$
+            return requestedRootHandle + handle;
+        }
+        return handle;
     }
 
     private static String emptyToNull(String s) {
