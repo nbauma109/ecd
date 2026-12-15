@@ -112,6 +112,44 @@ public class SqliteEntryStoreTest {
     }
 
     @Test
+    public void restoresStrippedHandlesForIndexedAndAliasedRoots() throws Exception {
+        try (Connection conn = SqliteEntryStore.openInMemoryDatabase();
+                Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("""
+                    INSERT INTO jars(id, root_handle, path, last_modified, file_length, runtime_version, file_crc,
+                            content_hash)
+                    VALUES(1, '=canonical/lib.jar', '/tmp/lib.jar', 1, 1, 21, 1, 'stripped-hash')"""); //$NON-NLS-1$
+            stmt.executeUpdate("""
+                    INSERT INTO strings(id, value) VALUES
+                    (1, 'run'), (2, '<pkg(Type.class[Type~run'), (3, '=other/other.jar<pkg(Other.class')"""); //$NON-NLS-1$
+            stmt.executeUpdate("""
+                    INSERT INTO entries(jar_id, kind, declaration, access_flags, type_category,
+                            element_handle_id, name_id, qualified_name_id) VALUES
+                    (1, 1, 0, 0, 0, 2, 1, 1),
+                    (1, 1, 0, 0, 0, 3, 1, 1)"""); //$NON-NLS-1$
+
+            try (SqliteEntryStore canonicalStore = new SqliteEntryStore(conn, new Object(), 1);
+                    SqliteEntryStore aliasStore = new SqliteEntryStore(conn, new Object(), 1, false, "=alias/lib.jar")) { //$NON-NLS-1$
+                List<BytecodeSearchEntry> canonicalMatches = new ArrayList<>();
+                canonicalStore.collect(Kind.METHOD, "run", "run", false, canonicalMatches::add); //$NON-NLS-1$ //$NON-NLS-2$
+                assertEquals(2, canonicalMatches.size());
+                assertTrue(canonicalMatches.stream().anyMatch(
+                        entry -> "=canonical/lib.jar<pkg(Type.class[Type~run".equals(entry.getElementHandle()))); //$NON-NLS-1$
+                assertTrue(canonicalMatches.stream().anyMatch(
+                        entry -> "=other/other.jar<pkg(Other.class".equals(entry.getElementHandle()))); //$NON-NLS-1$
+
+                List<BytecodeSearchEntry> aliasMatches = new ArrayList<>();
+                aliasStore.collect(Kind.METHOD, "run", "run", false, aliasMatches::add); //$NON-NLS-1$ //$NON-NLS-2$
+                assertEquals(2, aliasMatches.size());
+                assertTrue(aliasMatches.stream().anyMatch(
+                        entry -> "=alias/lib.jar<pkg(Type.class[Type~run".equals(entry.getElementHandle()))); //$NON-NLS-1$
+                assertTrue(aliasMatches.stream().anyMatch(
+                        entry -> "=other/other.jar<pkg(Other.class".equals(entry.getElementHandle()))); //$NON-NLS-1$
+            }
+        }
+    }
+
+    @Test
     public void fingerprintLookupDoesNotNeedContentHashButRejectsChangedMetadata() throws Exception {
         try (Connection conn = databaseWithEntries()) {
             Object lock = new Object();

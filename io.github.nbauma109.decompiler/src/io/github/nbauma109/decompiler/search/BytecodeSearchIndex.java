@@ -67,8 +67,8 @@ public final class BytecodeSearchIndex {
     };
     // Increment the version in the name when the entries extracted from a JAR change, so that the JARs are indexed
     // again. A file per version also keeps an older plugin, to which a user may roll back, from adding its entries.
-    private static final String DATABASE_FILE_NAME = "search-index-v2.db"; //$NON-NLS-1$
-    private static final String OBSOLETE_DATABASE_FILE_NAME = "search-index.db"; //$NON-NLS-1$
+    private static final String DATABASE_FILE_NAME = "search-index-v3.db"; //$NON-NLS-1$
+    private static final List<String> OBSOLETE_DATABASE_FILE_NAMES = List.of("search-index.db", "search-index-v2.db"); //$NON-NLS-1$ //$NON-NLS-2$
 
     // Progress labels: each one names the work actually being done, since loading an up-to-date
     // index and building a new one take very different amounts of time.
@@ -694,11 +694,13 @@ public final class BytecodeSearchIndex {
     }
 
     private static Path databaseFile(Path dir) {
-        for (String suffix : List.of("", "-wal", "-shm")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-            try {
-                Files.deleteIfExists(dir.resolve(OBSOLETE_DATABASE_FILE_NAME + suffix));
-            } catch (IOException e) {
-                Logger.debug(e);
+        for (String obsoleteName : OBSOLETE_DATABASE_FILE_NAMES) {
+            for (String suffix : List.of("", "-wal", "-shm")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+                try {
+                    Files.deleteIfExists(dir.resolve(obsoleteName + suffix));
+                } catch (IOException e) {
+                    Logger.debug(e);
+                }
             }
         }
         return dir.resolve(DATABASE_FILE_NAME);

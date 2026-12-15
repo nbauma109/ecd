@@ -151,14 +151,22 @@ public class BytecodeSearchIndexInternalTest {
             Path dir = tempDir.toPath();
             Path obsolete = Files.createFile(dir.resolve("search-index.db")); //$NON-NLS-1$
             Path obsoleteLog = Files.createFile(dir.resolve("search-index.db-wal")); //$NON-NLS-1$
+            Path obsoleteV2 = Files.createFile(dir.resolve("search-index-v2.db")); //$NON-NLS-1$
+            Path obsoleteV2Wal = Files.createFile(dir.resolve("search-index-v2.db-wal")); //$NON-NLS-1$
+            Path obsoleteV2Shm = Files.createFile(dir.resolve("search-index-v2.db-shm")); //$NON-NLS-1$
             Method databaseFile = BytecodeSearchIndex.class.getDeclaredMethod("databaseFile", Path.class); //$NON-NLS-1$
             databaseFile.setAccessible(true);
 
             Path database = (Path) databaseFile.invoke(null, dir);
 
             assertNotEquals(obsolete, database);
+            assertNotEquals(obsoleteV2, database);
+            assertEquals("search-index-v3.db", database.getFileName().toString()); //$NON-NLS-1$
             assertFalse(Files.exists(obsolete));
             assertFalse(Files.exists(obsoleteLog));
+            assertFalse(Files.exists(obsoleteV2));
+            assertFalse(Files.exists(obsoleteV2Wal));
+            assertFalse(Files.exists(obsoleteV2Shm));
         } finally {
             org.apache.commons.io.FileUtils.deleteQuietly(tempDir);
         }
