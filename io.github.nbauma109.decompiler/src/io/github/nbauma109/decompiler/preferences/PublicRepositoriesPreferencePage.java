@@ -24,7 +24,7 @@ public class PublicRepositoriesPreferencePage extends FieldEditorPreferencePage 
     private static final String HTTPS_CENTRAL_SONATYPE_ORG = "https://sonatype.central.com"; // $NON-NLS-1$
     private static final String HTTPS_JITPACK_IO = "https://jitpack.io"; // $NON-NLS-1$
     private static final String HTTPS_REPOSITORY_CLOUDERA = "https://repository.cloudera.com/artifactory/webapp/home.html"; // $NON-NLS-1$
-    private static final String HTTPS_MAVEN_ALFRESCO = "https://maven.alfresco.com/nexus"; // $NON-NLS-1$
+    private static final String HTTPS_MAVEN_ALFRESCO = "https://artifacts.hyland.dev/public/alfresco-public/maven/"; // $NON-NLS-1$
     private static final String HTTPS_REPOSITORY_APACHE_ORG = "https://repository.apache.org"; // $NON-NLS-1$
     private static final String HTTPS_REPO_GRAILS_ORG = "https://repo.grails.org/grails/webapp/home.html"; // $NON-NLS-1$
 

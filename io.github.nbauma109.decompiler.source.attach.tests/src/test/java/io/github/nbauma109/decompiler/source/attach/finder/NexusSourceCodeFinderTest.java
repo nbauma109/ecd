@@ -7,7 +7,6 @@
  *******************************************************************************/
 package io.github.nbauma109.decompiler.source.attach.finder;
 
-import static io.github.nbauma109.decompiler.source.attach.finder.SourceCodeFinderFacade.HTTPS_MAVEN_ALFRESCO_COM_NEXUS_INDEX_HTML;
 import static io.github.nbauma109.decompiler.source.attach.finder.SourceCodeFinderFacade.HTTPS_REPOSITORY_APACHE_ORG_INDEX_HTML;
 import static io.github.nbauma109.decompiler.source.attach.finder.SourceCodeFinderFacade.HTTPS_REPOSITORY_CLOUDERA_COM_ARTIFACTORY;
 
@@ -20,11 +19,6 @@ public class NexusSourceCodeFinderTest extends AbstractSourceCodeFinderTests {
     @Test
     public void testApache() throws IOException {
         testFindCommonsIo(HTTPS_REPOSITORY_APACHE_ORG_INDEX_HTML);
-    }
-
-    @Test
-    public void testAlfresco() throws IOException {
-        testFindJunit(HTTPS_MAVEN_ALFRESCO_COM_NEXUS_INDEX_HTML);
     }
 
     @Test
