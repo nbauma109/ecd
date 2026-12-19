@@ -24,10 +24,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.io.FileUtils;
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.github.nbauma109.decompiler.JavaDecompilerPlugin;
 import io.github.nbauma109.decompiler.source.attach.testutil.SourceAttachTestSupport;
 import io.github.nbauma109.decompiler.source.attach.utils.SourceBindingUtil;
 import io.github.nbauma109.decompiler.util.HashUtils;
@@ -117,6 +119,27 @@ public class SourceCodeFinderFacadeTest {
 
         assertEquals("Expected exactly one cached result", 1, results.size()); //$NON-NLS-1$
         assertEquals(sourceFile.getAbsolutePath(), results.get(0).getSource());
+    }
+
+    @Test
+    public void alfrescoPreferenceSelectsMigratedProvider() {
+        IPreferenceStore prefs = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        String key = JavaDecompilerPlugin.PUBLIC_REPO_MAVEN_ALFRESCO;
+        boolean previous = prefs.getBoolean(key);
+        boolean wasDefault = prefs.isDefault(key);
+        try {
+            prefs.setValue(key, true);
+            assertTrue(SourceCodeFinderFacade.hasConfiguredSourceProvider());
+            assertTrue(SourceCodeFinderFacade.getFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
+            prefs.setValue(key, false);
+            assertFalse(SourceCodeFinderFacade.getFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
+        } finally {
+            if (wasDefault) {
+                prefs.setToDefault(key);
+            } else {
+                prefs.setValue(key, previous);
+            }
+        }
     }
 
     @Test

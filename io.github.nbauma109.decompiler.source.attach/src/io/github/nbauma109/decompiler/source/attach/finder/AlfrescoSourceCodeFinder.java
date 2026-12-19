@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -146,10 +147,11 @@ public class AlfrescoSourceCodeFinder extends AbstractSourceCodeFinder {
     }
 
     private static boolean safeGroupId(String value) {
-        return value != null && value.matches("[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*");
+        return value != null && Arrays.stream(value.split("\\.", -1))
+                .allMatch(part -> part.matches("[\\w-]+"));
     }
 
     private static boolean safePart(String value) {
-        return value != null && value.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*") && !value.contains("..");
+        return value != null && value.matches("\\w[\\w.-]*") && !value.contains("..");
     }
 }
