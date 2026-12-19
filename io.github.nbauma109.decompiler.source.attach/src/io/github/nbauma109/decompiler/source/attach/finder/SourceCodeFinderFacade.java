@@ -43,7 +43,7 @@ public class SourceCodeFinderFacade extends AbstractSourceCodeFinder {
                 || prefs.getBoolean(JavaDecompilerPlugin.PUBLIC_REPO_GRAILS_ORG);
     }
 
-    static List<SourceCodeFinder> getFinders() {
+    protected static List<SourceCodeFinder> getFinders() {
         List<SourceCodeFinder> finders = new ArrayList<>();
         finders.add(new LocalSourceFinder());
         addPrivateNexusRepo(finders);

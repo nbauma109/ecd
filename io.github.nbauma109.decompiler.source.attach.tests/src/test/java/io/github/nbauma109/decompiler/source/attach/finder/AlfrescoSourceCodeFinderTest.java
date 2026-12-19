@@ -214,9 +214,9 @@ public class AlfrescoSourceCodeFinderTest {
 
     @Test
     public void usesDefaultMavenRepositoryAndDownloadsLocalUrlThroughDownloader() throws IOException {
-        AlfrescoSourceCodeFinder finder = new AlfrescoSourceCodeFinder();
-        assertEquals(SourceConstants.USER_M2_REPO_DIR, finder.getLocalMavenRepository());
-        File downloaded = finder.download(sources.toURI().toString());
+        DefaultFinder finder = new DefaultFinder();
+        assertEquals(SourceConstants.USER_M2_REPO_DIR, finder.localRepository());
+        File downloaded = finder.downloadFrom(sources.toURI().toString());
         assertNotNull(downloaded);
         try {
             assertEquals(HashUtils.sha1Hash(sources), HashUtils.sha1Hash(downloaded));
@@ -277,6 +277,19 @@ public class AlfrescoSourceCodeFinderTest {
         out.putNextEntry(new JarEntry(name));
         out.write(content.getBytes(StandardCharsets.UTF_8));
         out.closeEntry();
+    }
+
+    // The test bundle and the production bundle have different OSGi class loaders.
+    // Access protected extension points from a subclass, not via package access.
+    private static final class DefaultFinder extends AlfrescoSourceCodeFinder {
+
+        private File localRepository() {
+            return getLocalMavenRepository();
+        }
+
+        private File downloadFrom(String url) throws IOException {
+            return download(url);
+        }
     }
 
     private final class ScriptedFinder extends AlfrescoSourceCodeFinder {

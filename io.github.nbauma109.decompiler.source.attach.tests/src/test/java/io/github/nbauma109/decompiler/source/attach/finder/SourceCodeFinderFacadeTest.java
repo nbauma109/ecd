@@ -127,18 +127,26 @@ public class SourceCodeFinderFacadeTest {
         String key = JavaDecompilerPlugin.PUBLIC_REPO_MAVEN_ALFRESCO;
         boolean previous = prefs.getBoolean(key);
         boolean wasDefault = prefs.isDefault(key);
+        TestFacade facade = new TestFacade();
         try {
             prefs.setValue(key, true);
             assertTrue(SourceCodeFinderFacade.hasConfiguredSourceProvider());
-            assertTrue(SourceCodeFinderFacade.getFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
+            assertTrue(facade.configuredFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
             prefs.setValue(key, false);
-            assertFalse(SourceCodeFinderFacade.getFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
+            assertFalse(facade.configuredFinders().stream().anyMatch(AlfrescoSourceCodeFinder.class::isInstance));
         } finally {
             if (wasDefault) {
                 prefs.setToDefault(key);
             } else {
                 prefs.setValue(key, previous);
             }
+        }
+    }
+
+    private static final class TestFacade extends SourceCodeFinderFacade {
+
+        private List<SourceCodeFinder> configuredFinders() {
+            return getFinders();
         }
     }
 
