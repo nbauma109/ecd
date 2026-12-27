@@ -324,7 +324,9 @@ public class BaseDecompilerSourceMapper extends DecompilerSourceMapper {
                 String archivePath = getArchivePath(root);
                 classLocation += archivePath;
 
-                result = currentDecompiler.decompileFromArchive(archivePath, pkg, className);
+                result = isPatchingMethods()
+                        ? currentDecompiler.decompileFromArchiveAndPatch(archivePath, pkg, className)
+                        : currentDecompiler.decompileFromArchive(archivePath, pkg, className);
             } else {
                 String rootLocation = null;
                 try {
@@ -339,7 +341,7 @@ public class BaseDecompilerSourceMapper extends DecompilerSourceMapper {
                             + pkg + "/" //$NON-NLS-1$
                             + className;
 
-                    result = currentDecompiler.decompile(rootLocation, pkg, className);
+                    result = decompile(rootLocation, pkg, className);
                 } catch (JavaModelException e) {
                     exceptions.add(e);
                 }
@@ -352,6 +354,16 @@ public class BaseDecompilerSourceMapper extends DecompilerSourceMapper {
             JavaDecompilerPlugin.getDefault().displayLineNumber(displayNumber);
         }
         return result;
+    }
+
+    private static boolean isPatchingMethods() {
+        return JavaDecompilerPlugin.getDefault().getPreferenceStore().getBoolean(JavaDecompilerPlugin.PATCH_METHODS);
+    }
+
+    private DecompilationResult decompile(String rootLocation, String pkg, String className)
+            throws IOException, IllegalAccessException, InvocationTargetException {
+        return isPatchingMethods() ? currentDecompiler.decompileAndPatch(rootLocation, pkg, className)
+                : currentDecompiler.decompile(rootLocation, pkg, className);
     }
 
     @Override
@@ -367,7 +379,7 @@ public class BaseDecompilerSourceMapper extends DecompilerSourceMapper {
         List<Exception> exceptions = new LinkedList<>();
         DecompilationResult decompilationResult = null;
         try {
-            decompilationResult = currentDecompiler.decompile(file.getParentFile().getAbsolutePath(), "", //$NON-NLS-1$
+            decompilationResult = decompile(file.getParentFile().getAbsolutePath(), "", //$NON-NLS-1$
                     file.getName());
 
             if (displayNumber != null) {
