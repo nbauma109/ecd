@@ -61,6 +61,7 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
     public static final String PREF_DISPLAY_LINE_NUMBERS = "jd.ide.eclipse.prefs.DisplayLineNumbers"; //$NON-NLS-1$
     public static final String PREF_DISPLAY_METADATA = "jd.ide.eclipse.prefs.DisplayMetadata"; //$NON-NLS-1$
     public static final String ALIGN = "jd.ide.eclipse.prefs.RealignLineNumbers"; //$NON-NLS-1$
+    public static final String PATCH_METHODS = "io.github.nbauma109.decompiler.patch_methods"; //$NON-NLS-1$
     public static final String DEFAULT_EDITOR = "io.github.nbauma109.decompiler.default_editor"; //$NON-NLS-1$ ;
     public static final String EXPORT_ENCODING = "io.github.nbauma109.decompiler.export.encoding"; //$NON-NLS-1$ ;
     public static final String ATTACH_SOURCE = "io.github.nbauma109.decompiler.attach_source"; //$NON-NLS-1$ ;
@@ -153,6 +154,7 @@ public class JavaDecompilerPlugin extends AbstractUIPlugin implements IPropertyC
         store.setDefault(USE_ECLIPSE_SORTER, false);
         store.setDefault(DECOMPILER_TYPE, DecompilerType.getDefault()); //$NON-NLS-1$
         store.setDefault(PREF_DISPLAY_METADATA, false);
+        store.setDefault(PATCH_METHODS, true);
         store.setDefault(DEFAULT_EDITOR, true);
         store.setDefault(ATTACH_SOURCE, true);
         store.setDefault(WAIT_FOR_SOURCES, true);

@@ -38,6 +38,7 @@ public class JavaDecompilerPreferencePage extends FieldEditorPreferencePage impl
             JavaDecompilerPlugin.DECOMPILER_TYPE, JavaDecompilerPlugin.REUSE_BUFFER, JavaDecompilerPlugin.ATTACH_SOURCE,
             JavaDecompilerPlugin.WAIT_FOR_SOURCES, JavaDecompilerPlugin.EXCLUDE_PACKAGES,
             JavaDecompilerPlugin.IGNORE_EXISTING, JavaDecompilerPlugin.PREF_DISPLAY_METADATA,
+            JavaDecompilerPlugin.PATCH_METHODS,
             JavaDecompilerPlugin.USE_ECLIPSE_FORMATTER, JavaDecompilerPlugin.USE_ECLIPSE_SORTER,
             JavaDecompilerPlugin.PREF_DISPLAY_LINE_NUMBERS, JavaDecompilerPlugin.ALIGN,
             JavaDecompilerPlugin.EXPORT_ENCODING, JavaDecompilerPlugin.DEFAULT_EDITOR };
@@ -87,6 +88,13 @@ public class JavaDecompilerPreferencePage extends FieldEditorPreferencePage impl
         GridData gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalSpan = defaultDecompiler.getNumberOfControls();
         basicGroup.setLayoutData(gd);
+
+        CheckFieldEditor patchMethods = new CheckFieldEditor(JavaDecompilerPlugin.PATCH_METHODS,
+                Messages.getString("JavaDecompilerPreferencePage.Label.PatchMethods"), //$NON-NLS-1$
+                basicGroup);
+        patchMethods.getChangeControl(basicGroup)
+                .setToolTipText(Messages.getString("JavaDecompilerPreferencePage.ToolTip.PatchMethods")); //$NON-NLS-1$
+        addField(patchMethods);
 
         BooleanFieldEditor reusebuf = new BooleanFieldEditor(JavaDecompilerPlugin.REUSE_BUFFER,
                 Messages.getString("JavaDecompilerPreferencePage.Label.ReuseCodeBuffer"), //$NON-NLS-1$

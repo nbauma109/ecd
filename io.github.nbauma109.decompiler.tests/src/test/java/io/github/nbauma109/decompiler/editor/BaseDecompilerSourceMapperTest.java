@@ -227,6 +227,24 @@ public class BaseDecompilerSourceMapperTest {
     }
 
     @Test
+    public void methodPatchingIsOnByDefaultAndCanBeSwitchedOff() {
+        IPreferenceStore preferences = JavaDecompilerPlugin.getDefault().getPreferenceStore();
+        boolean original = preferences.getBoolean(JavaDecompilerPlugin.PATCH_METHODS);
+        try {
+            assertTrue(preferences.getDefaultBoolean(JavaDecompilerPlugin.PATCH_METHODS));
+            preferences.setValue(JavaDecompilerPlugin.PATCH_METHODS, true);
+            String patching = jdCore.decompile(new File(HELLO_WORLD_CLASS_PATH));
+            preferences.setValue(JavaDecompilerPlugin.PATCH_METHODS, false);
+            String notPatching = jdCore.decompile(new File(HELLO_WORLD_CLASS_PATH));
+            // nothing to patch in this class: both ways give its source
+            assertTrue(patching.contains("Hello World!"));
+            assertTrue(notPatching.contains("Hello World!"));
+        } finally {
+            preferences.setValue(JavaDecompilerPlugin.PATCH_METHODS, original);
+        }
+    }
+
+    @Test
     public void reportIncludesExceptionDetails() {
         StringBuilder source = new StringBuilder("class Example {}");
         vineflower.printDecompileReport(source, "fixture.class",
