@@ -27,9 +27,15 @@ jobs:
     uses: ./.github/workflows/jitpack.yml
 
   sonarcloud-issues:
+    # Start polling only after the workflow that submits the analysis has finished.
+    # A failed quality gate also fails the scanner job, but its annotations must still be reported.
+    needs: sonar-analysis
     if: >-
+      !cancelled() &&
+      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'failure') &&
       !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       checks: read
       contents: read
