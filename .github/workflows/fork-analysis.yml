@@ -48,15 +48,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          number="$(< "${RUNNER_TEMP}/pull-request/pull-request-number")"
-          if [[ ! "${number}" =~ ^[0-9]+$ ]]; then
+          file="${RUNNER_TEMP}/pull-request/pull-request-number"
+          [[ -f "$file" && ! -L "$file" && $(stat -c%s "$file") -le 20 ]]
+          number="$(< "$file")"
+          if [[ ! "${number}" =~ ^[1-9][0-9]{0,9}$ || ! "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::The build did not record the number of a pull request."
             exit 1
           fi
 
           base="$(gh api "repos/${REPOSITORY}/pulls/${number}" \
               --jq 'select(.state == "open" and .head.repo.full_name == env.HEAD_REPOSITORY
-                  and .head.ref == env.HEAD_BRANCH and .head.sha == env.HEAD_SHA) | .base.ref')"
+                  and .head.ref == env.HEAD_BRANCH and .head.sha == env.HEAD_SHA
+                  and .base.repo.full_name == env.REPOSITORY) | .base.ref')"
 
           if [[ -z "${base}" ]]; then
             echo "Pull request ${number} is not open with ${HEAD_SHA} as its head."
@@ -84,16 +87,88 @@ jobs:
     outputs:
       analyzed: ${{ steps.head.outputs.current }}
     steps:
-      - name: Check out the sources of the pull request
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.event.workflow_run.head_repository.full_name }}
-          ref: ${{ github.event.workflow_run.head_sha }}
-          path: source
-          fetch-depth: 0
-          persist-credentials: false
-          # Safe only as long as nothing of this checkout is executed.
-          allow-unsafe-pr-checkout: true
+      # Fetch immutable Git objects from the base repository, not a fork checkout.
+      # Materialize regular blobs as data, without checkout filters, hooks or submodules.
+      - name: Fetch and materialize PR source as data
+        env:
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          BASE: ${{ needs.find.outputs.base }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$NUMBER" =~ ^[1-9][0-9]{0,9}$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git check-ref-format "refs/heads/$BASE"
+          git init --quiet --template="" source
+          git -C source config core.hooksPath /dev/null
+          git -C source config core.fileMode false
+          git -C source remote add origin "https://github.com/$REPOSITORY.git"
+          git -C source fetch --no-tags --no-recurse-submodules origin \
+            "+refs/pull/$NUMBER/head:refs/fork-sonar/head" \
+            "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          # A fork can advance after validation; never analyze a different commit.
+          [[ "$(git -C source rev-parse refs/fork-sonar/head)" == "$SHA" ]]
+          git -C source update-ref --no-deref HEAD "$SHA"
+          # Keep the index and Git history for SCM attribution; never update the worktree.
+          git -C source read-tree "$SHA"
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path, PurePosixPath
+
+          source = Path("source").resolve()
+          git = ["git", "-C", str(source)]
+          listing = subprocess.check_output(git + ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])
+          total = 0
+          count = 0
+          # ECD analyzes the entire repository (including Eclipse plug-in metadata);
+          # keep every regular tracked blob except scanner configuration and work state.
+          with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
+              for record in listing.split(b"\0"):
+                  if not record:
+                      continue
+                  meta, encoded = record.split(b"\t", 1)
+                  mode, kind, oid = meta.split()
+                  if kind != b"blob" or mode not in (b"100644", b"100755"):
+                      continue
+                  name = encoded.decode("utf-8", errors="strict")
+                  path = PurePosixPath(name)
+                  parts = [part.casefold() for part in name.split("/")]
+                  if path.is_absolute() or any(part in ("", ".", "..", ".git") for part in parts):
+                      raise SystemExit("Unsafe source path")
+                  if "sonar-project.properties" in parts or ".scannerwork" in parts:
+                      continue
+                  count += 1
+                  if count > 100000:
+                      raise SystemExit("Too many source files")
+                  blobs.stdin.write(oid + b"\n")
+                  blobs.stdin.flush()
+                  header = blobs.stdout.readline().split()
+                  if len(header) != 3 or header[:2] != [oid, b"blob"]:
+                      raise SystemExit("Unexpected Git object")
+                  size = int(header[2])
+                  total += size
+                  if size < 0 or size > 100 * 1024**2 or total > 1024**3:
+                      raise SystemExit("Source input size limit exceeded")
+                  dest = source.joinpath(*path.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with dest.open("xb") as out:
+                      remaining = size
+                      while remaining:
+                          chunk = blobs.stdout.read(min(remaining, 1024 * 1024))
+                          if not chunk:
+                              raise SystemExit("Truncated Git blob")
+                          out.write(chunk)
+                          remaining -= len(chunk)
+                  # Never materialize executable files or symbolic links.
+                  dest.chmod(0o644)
+                  if blobs.stdout.read(1) != b"\n":
+                      raise SystemExit("Invalid Git object framing")
+              blobs.stdin.close()
+              if blobs.wait():
+                  raise SystemExit("Git object read failed")
+          if not count:
+              raise SystemExit("No regular source files for analysis")
+          PY
 
       - name: Download the classes and libraries
         uses: actions/download-artifact@v8
@@ -119,12 +194,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          # The branches of the fork may be late: new code is told from the base of this repository.
-          git -C source fetch --no-tags "https://github.com/${REPOSITORY}" "+refs/heads/${BASE}:refs/remotes/origin/${BASE}"
-
-          # A link could make the analysis read a file of the runner, and send it with the sources.
-          find source -type l -delete
-          find source -name sonar-project.properties -delete
+          # Only regular artifact data may reach the pinned scanner.
+          python3 - <<'PY'
+          import os, stat
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "analysis"
+          if not root.is_dir() or root.is_symlink():
+              raise SystemExit("Missing analysis inputs")
+          total = 0
+          for path in root.rglob("*"):
+              mode = path.lstat().st_mode
+              if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                  raise SystemExit("Non-regular analysis input")
+              if stat.S_ISREG(mode):
+                  total += path.stat().st_size
+          if total > 2 * 1024**3:
+              raise SystemExit("Analysis inputs exceed 2 GiB")
+          PY
 
           # No sonar.java.source: the analysis of a branch of this repository sets none either, and
           # must not differ from this one.
@@ -138,6 +224,7 @@ jobs:
               --arg branch "${BRANCH}" \
               --arg sha "${SHA}" \
               --arg jdk "${JAVA_HOME}" \
+              --arg work "${RUNNER_TEMP}/fork-scanner-work" \
               --arg libraries "${RUNNER_TEMP}/analysis/libs/*.jar" \
               --arg binaries "${modules}/${decompiler}/target/classes,${modules}/${decompiler}.source.attach/target/classes" \
               --arg testBinaries "${modules}/${decompiler}.tests/target/classes,${modules}/${decompiler}.source.attach.tests/target/classes,${modules}/${decompiler}.uitests/target/classes" \
@@ -154,6 +241,7 @@ jobs:
                 "sonar.tests": ".",
                 "sonar.test.inclusions": "**/src/test/**",
                 "sonar.java.jdkHome": $jdk,
+                "sonar.working.directory": $work,
                 "sonar.java.binaries": $binaries,
                 "sonar.java.libraries": ($libraries + "," + $binaries),
                 "sonar.java.test.binaries": $testBinaries,
@@ -169,13 +257,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           NUMBER: ${{ needs.find.outputs.number }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          BASE: ${{ needs.find.outputs.base }}
         run: |
           set -euo pipefail
-          current="$(gh api "repos/${REPOSITORY}/pulls/${NUMBER}" --jq .head.sha)"
-          if [[ "${current}" == "${HEAD_SHA}" ]]; then
+          if gh api "repos/${REPOSITORY}/pulls/${NUMBER}" | jq -e '
+            .state == "open" and .head.repo.full_name == env.HEAD_REPOSITORY
+            and .head.sha == env.HEAD_SHA and .base.ref == env.BASE' >/dev/null; then
             echo "current=true" >> "${GITHUB_OUTPUT}"
           else
-            echo "Pull request ${NUMBER} has moved to ${current}."
+            echo "Pull request ${NUMBER} is no longer current for this analysis."
           fi
 
       - name: Analyze
